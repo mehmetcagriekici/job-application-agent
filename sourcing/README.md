@@ -1,12 +1,12 @@
 # sourcing
 
-Pulls job listings from ATS-backed career pages (Greenhouse, Lever, Ashby, Workday, etc.) — v1 scope; LinkedIn/Glassdoor/JobLeads are excluded. Per-ATS adapters. `form_automation/` (TypeScript) needs to know the same ATS's structure, but can't share this Python code — only what's learned about each ATS.
+Pulls job listings from ATS-backed career pages (Greenhouse, Ashby; Lever planned) — v1 scope; LinkedIn/Glassdoor/JobLeads are excluded. Per-ATS adapters. `form_automation/` (TypeScript) needs to know the same ATS's structure, but can't share this Python code — only what's learned about each ATS.
 
 **Language: Python** — an internal module of the shared Python service (see `../README.md`). A run fetches once, at the start (see `../README.md`'s Run lifecycle).
 
 ## Company list
 
-ATS public APIs are per-company — Greenhouse `boards/{board}/jobs`, Lever `postings/{board}`, Ashby `job-board/{board}`; Workday has no public API at all — so there's no feed of every job on an ATS. Each instance polls a list of companies on its ATS.
+ATS public APIs are per-company — Greenhouse `boards/{board}/jobs`, Lever `postings/{board}`, Ashby `job-board/{board}`; Workday has no public API at all, so it's out of scope — so there's no feed of every job on an ATS. Each instance polls a list of companies on its ATS.
 
 The list is hand-maintained, in `companies.json` in this folder, shared by all instances (each reads the entries for its own ATS):
 
@@ -144,7 +144,7 @@ No placeholder values: a value that's missing or failed to parse is `None` (or t
 | `company` | **not in the API** — from the entry's `company` field in `companies.json` |
 | `title` | `title` |
 | `location` | `location` (primary city only; `secondaryLocations` is left out — 6 of 219 posts had any, all same-country) |
-| `description` | `descriptionHtml` (already real HTML) |
+| `description` | `descriptionHtml` — already real HTML, so no unescaping (unlike Greenhouse's `content`) |
 | `url` | `jobUrl` |
 | `posted_at` | `publishedAt`, via `parse_time()` |
 | `requisition_key` | `None` — not provided; Ashby lists extra cities inside one post instead of publishing duplicates |
@@ -159,4 +159,4 @@ No placeholder values: a value that's missing or failed to parse is `None` (or t
 - **Timeout:** httpx's default (5 s), kept deliberately. On a slow connection some boards then fail as `FETCH_FAILED` (`"http error"`) and come back next run; a run on 2026-11-20's slow network lost 8 of 9 boards this way.
 - **Errors:** a board that fails to fetch (e.g. a 404 after a rename) is skipped and reported ("board fetch failed: acme (http error)" — Greenhouse's fetch doesn't distinguish a 404 from a timeout: `"http error"`, `"invalid json"` or `"no job list"`); a single posting that can't be normalized (e.g. a required field is `None`) is skipped and reported while the rest of its board proceeds. Nothing is auto-disabled — a repeating failure in the report is the user's cue to fix the entry.
 
-Built for Greenhouse and Ashby. Live on 2026-12-01: `source("greenhouse")` → 551 postings from 9 boards (1,026 stale); `source("ashby")` → 89 from doctolib and getyourguide (127 stale; `workplace_type` 88 hybrid, 1 onsite). No other skips. Lever and Workday later. Tests deferred. See `../CLAUDE.md` for the decision history.
+Built for Greenhouse and Ashby. Live on 2026-12-01: `source("greenhouse")` → 551 postings from 9 boards (1,026 stale); `source("ashby")` → 89 from doctolib and getyourguide (127 stale; `workplace_type` 88 hybrid, 1 onsite). No other skips. Lever is the one adapter left; Workday is out (no public API). Tests deferred. See `../CLAUDE.md` for the decision history.

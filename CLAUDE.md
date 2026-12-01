@@ -26,7 +26,7 @@
 
 ## Status
 
-- **Built, in use (code, committed):** `source_of_truth/` (data), `sourcing/` (Greenhouse and Ashby; Lever, Workday later), `matching/`, `tailoring/`. Tests in `tests/` (pytest: gap rules, `fit_facts()`) are the user's to write.
+- **Built, in use (code, committed):** `source_of_truth/` (data), `sourcing/` (Greenhouse and Ashby; Lever left), `matching/`, `tailoring/`. Tests in `tests/` (pytest: gap rules, `fit_facts()`) are the user's to write.
 - **Design only (README, no code):** `form_automation/`, `tracking/`, `review_gate/`, and the runner that ties the pipeline together (ranking, cap, stopping on infrastructure failures, re-check before submit).
 
 ## Decision log
@@ -142,7 +142,9 @@ Dates are when a decision was made; where a later entry supersedes an earlier on
 - Reshape takes the whole `companies.json` entry, not the board slug (12-01), so Ashby can read `company`; Greenhouse's reshape changed only its first parameter. Rejected: an optional `company` argument (the user: "sloppy"); Ashby's reshape re-reading `companies.json` itself (reshape would stop being pure, and the file would be read twice). A malformed entry raises `ValueError` (config error, like an unknown ATS). `source()` passes over other-ATS and disabled entries silently — reporting them as "malformed" was noise on every run.
 - `parse_time()` moved to `sourcing/helpers/helpers.py`, shared by both adapters. Greenhouse's `raw` is now the bare job object, like Ashby's — supersedes the `{"greenhouse": job}` wrapper (10-23); matches the README.
 - `workplaceType` mapped by a dict typed `dict[str, Literal[...]]` with an `"unknown"` default — a first version compared against lowercase values and silently made all 89 posts `unknown`.
-- **Ashby adapter built.** Live: 89 postings (doctolib 62, getyourguide 27); with Greenhouse's 551, 640 across 11 companies. Both Ashby entries enabled. Still open: Ashby's reshape `html.unescape`s HTML that's already real (`BACKLOG.md`).
+- **Ashby adapter built.** Live: 89 postings (doctolib 62, getyourguide 27); with Greenhouse's 551, 640 across 11 companies. Both Ashby entries enabled. Ashby's reshape no longer `html.unescape`s its already-real HTML (fixed by the user the same day).
+- **Workday dropped from v1** (the user's call): no public job API, so Lever is the only adapter left. Supersedes "Workday last" (10-20).
+- Lever companies added to `companies.json` (12-01, by Claude at the user's request; all `enabled: false` until a Lever adapter exists): spotify, palantir, contentsquare, doctrine, malt, blablacar, swile — 7 of 25 probed European tech slugs had a Lever board. Kept by the user despite Palantir (mostly US, government/defense) and Swile (nothing fresh). Lever's API sends no company name (filled via `company`, as for Ashby), dates are epoch ms (`createdAt` — `parse_time()` won't fit), `workplaceType` is already lowercase.
 
 ## Open questions
 

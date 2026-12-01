@@ -1,4 +1,3 @@
-import html
 from typing import Any, Literal
 
 from sourcing.custom_types.posting import AshbyPosting, Posting
@@ -23,8 +22,6 @@ def reshape(company: Any, jobs: list[AshbyPosting]) -> list[Posting]:
         wt = job.get('workplaceType')
         workplace_type = ashby_workplace_types.get(wt, 'unknown') if wt is not None else 'unknown'
         id = f"ashby:{board}:{job['id']}" if job.get('id') else None
-        d_html = job.get('descriptionHtml')
-        description = html.unescape(d_html) if d_html is not None else None
         new_job = Posting(
                 id=id,
                 requisition_key=None,
@@ -35,7 +32,7 @@ def reshape(company: Any, jobs: list[AshbyPosting]) -> list[Posting]:
                 location=job.get('location'),
                 employment_type=job.get('employmentType'),
                 workplace_type=workplace_type,
-                description=description,
+                description=job.get('descriptionHtml'),
                 url=job.get('jobUrl'),
                 posted_at=parse_time(job.get('publishedAt')),
                 raw=job,
