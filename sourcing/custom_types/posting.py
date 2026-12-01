@@ -3,6 +3,17 @@ from enum import Enum
 from typing import Literal, TypedDict
 
 
+class AshbyPosting(TypedDict):
+    id: str
+    title: str
+    location: str
+    descriptionHtml: str
+    jobUrl: str
+    publishedAt: str
+    employmentType: str
+    workplaceType: str | None
+
+
 class GreenhousePosting(TypedDict):
     id: str
     company_name: str
@@ -27,7 +38,7 @@ class Posting(TypedDict):
     url: str | None
     posted_at: datetime | None
     requisition_key: str | None
-    raw: GreenhousePosting
+    raw: GreenhousePosting | AshbyPosting
 
 
 class SkipReason(Enum):

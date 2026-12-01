@@ -11,30 +11,34 @@ ATS public APIs are per-company — Greenhouse `boards/{board}/jobs`, Lever `pos
 The list is hand-maintained, in `companies.json` in this folder, shared by all instances (each reads the entries for its own ATS):
 
 ```json
-[{ "ats": "greenhouse", "board": "acme", "enabled": true, "note": "Go backend, remote EU" }]
+[
+  { "ats": "greenhouse", "board": "acme", "enabled": true, "note": "Go backend, remote EU" },
+  { "ats": "ashby", "board": "doctolib", "company": "Doctolib", "enabled": true, "note": "" }
+]
 ```
 
 - `board` — the board name from the ATS URL (e.g. `boards.greenhouse.io/acme`).
 - `enabled: false` — pauses a company without deleting the entry.
 - `note` — a reminder for the user; the pipeline ignores it.
 
-There's no display-name field: the company's real name comes from the ATS response (Greenhouse: each job's `company_name`). A posting without one is skipped and reported — the board slug is never used as a name. The pipeline never writes to this file. Automatic company discovery is a deferred later phase.
+- `company` — the display name, **only for ATSs whose API doesn't send one** (Ashby). Typed by the user once per board, so it's a real name, not a guess from the slug. Where the ATS does send a name (Greenhouse: each job's `company_name`), that's used and the field is left out. A posting that ends up without a name is skipped and reported — the board slug is never used as a name. The pipeline never writes to this file. Automatic company discovery is a deferred later phase.
 
 ## Structure
 
-- **`source.py`** — the module's entry point: `async source(ats) -> (list[Posting], list[Skip])`. Raises `ValueError` for an ATS with no adapter (a setup mistake, so the run stops loudly). Otherwise reads `companies.json` on every call (edits apply on the next run without restarting the service), keeps the enabled entries for that ATS, and for each board runs that ATS's fetch → reshape → shared normalize, picked from an `adapters` dict keyed by ATS name. A board whose fetch fails adds its `Skip` and moves on; the run never stops for one board.
-- **`fetch/`** — one adapter per ATS, in its own subfolder (`fetch/greenhouse/`); all of that ATS's logic lives there and nowhere else (its response type lives with the other types, below). Each adapter is two functions: a thin **fetch** (the HTTP call and JSON parsing; a failed request or a broken response — invalid JSON, no job list — is a `FETCH_FAILED` skip for the board) and a pure **reshape** (the ATS's job list + board slug → `list[Posting]`, nothing else; fetch unwraps the response, so reshape never sees ATS wrappers like Greenhouse's `meta`). Reshape loops over the jobs and never skips or raises on bad input: a missing key, a `None`, or a value it can't parse becomes `None` (read with `.get()`, transformed only when present, a third-party parse error caught by name), and normalize skips and reports the posting. Reshape does no I/O, so tests feed it a saved response (`tests/fixtures/greenhouse/gitlab_jobs.json`).
+- **`source.py`** — the module's entry point: `async source(ats) -> (list[Posting], list[Skip])`. Raises `ValueError` for an ATS with no adapter (a setup mistake, so the run stops loudly). Otherwise reads `companies.json` on every call (edits apply on the next run without restarting the service), keeps the enabled entries for that ATS (other ATSs' and disabled entries are passed over silently — they aren't errors), and for each runs that ATS's fetch(`board`) → reshape(`entry`, jobs) → shared normalize, picked from an `adapters` dict keyed by ATS name. A board whose fetch fails adds its `Skip` and moves on; the run never stops for one board.
+- **`fetch/`** — one adapter per ATS, in its own subfolder (`fetch/greenhouse/`, `fetch/ashby/`); all of that ATS's logic lives there and nowhere else (its response type lives with the other types, below). Each adapter is two functions: a thin **fetch** (the HTTP call and JSON parsing; a failed request or a broken response — invalid JSON, no job list — is a `FETCH_FAILED` skip for the board) and a pure **reshape** (the `companies.json` entry + the ATS's job list → `list[Posting]`, nothing else — the whole entry, so an adapter can read `company` where its ATS doesn't send one, and no reshape ever opens the file itself; fetch unwraps the response, so reshape never sees ATS wrappers like Greenhouse's `meta`). An entry missing what reshape needs (`board`; `company` for Ashby) raises `ValueError` — `companies.json` is the user's own config, so a mistake there stops the run instead of quietly yielding no jobs. Reshape loops over the jobs and never skips or raises on bad job data: a missing key, a `None`, or a value it can't parse becomes `None` (read with `.get()`, transformed only when present, a third-party parse error caught by name), and normalize skips and reports the posting. Reshape does no I/O, so tests feed it a saved response (`tests/fixtures/greenhouse/gitlab_jobs.json`).
 - **`normalize/`** — shared cleanup, no per-ATS code. Per posting, in order, each failure skipping it with no further checks: missing keys (`Posting.__required_keys__`, `MISSING_KEY`); required fields `None` (`REQUIRED_FIELDS`, `MISSING_FIELD`); `posted_at` without a timezone (`MISSING_FIELD` — comparing it with an aware "now" would raise, and guessing UTC would be a placeholder); older than 30 days (`STALE`); then `description` HTML → text with BeautifulSoup (`html.parser`, `get_text("\n", strip=True)` — the separator is what puts each bullet on its own line; plain `.text` runs `<li>`s together on compact HTML).
 - **`custom_types/posting.py`** — every type, shared or per-ATS (see Types).
-- **`constants/urls.py`** — one URL builder per ATS, taking the board slug (`greenhouse_jobs(board)` → `…/boards/{board}/jobs?content=true`). `constants/constants.py` holds `REQUIRED_FIELDS`, the required list from Types below, which normalize checks.
+- **`helpers/helpers.py`** — code shared by adapters: `parse_time()` (ISO string → `datetime`, `None` when missing or unparseable).
+- **`constants/urls.py`** — one URL builder per ATS, taking the board slug (`greenhouse_jobs(board)` → `…/boards/{board}/jobs?content=true`, `ashby_jobs(board)` → `api.ashbyhq.com/posting-api/job-board/{board}`). `constants/constants.py` holds `REQUIRED_FIELDS`, the required list from Types below, which normalize checks.
 - **Reporting** — fetch and normalize each return their results plus a list of `Skip`s; the runner joins them into the end-of-run report. No shared collector object.
 
 What the adapter hands to normalize is already in posting shape, except that `description` is still HTML (ATS-specific escaping already undone) and `posted_at` is a timezone-aware `datetime` (each ATS has its own date format, so parsing it is the adapter's job).
 
 | Step | Takes | Returns |
 |---|---|---|
-| fetch | board slug | `list[GreenhousePosting]` (per ATS), or a `Skip` (`FETCH_FAILED`) |
-| reshape | that list + board slug | `list[Posting]` |
+| fetch | board slug | `list[GreenhousePosting]` / `list[AshbyPosting]`, or a `Skip` (`FETCH_FAILED`) |
+| reshape | `companies.json` entry + that list | `list[Posting]` |
 | normalize | `list[Posting]` | `list[Posting]` (cleaned) + `list[Skip]` |
 
 ## Types
@@ -130,11 +134,29 @@ No placeholder values: a value that's missing or failed to parse is `None` (or t
 
 `absolute_url` can point to the company's own careers site rather than a Greenhouse page — not relevant until `form_automation/`.
 
+## Ashby
+
+`api.ashbyhq.com/posting-api/job-board/{board}` — the description is included by default. `?includeCompensation=true` would add pay data; left off, since nothing reads a posting's salary. Checked against real responses (doctolib, getyourguide). Keys are camelCase, and `AshbyPosting` uses them exactly.
+
+| Posting field | Ashby |
+|---|---|
+| `id` | `ashby:{board}:{id}` (a UUID) |
+| `company` | **not in the API** — from the entry's `company` field in `companies.json` |
+| `title` | `title` |
+| `location` | `location` (primary city only; `secondaryLocations` is left out — 6 of 219 posts had any, all same-country) |
+| `description` | `descriptionHtml` (already real HTML) |
+| `url` | `jobUrl` |
+| `posted_at` | `publishedAt`, via `parse_time()` |
+| `requisition_key` | `None` — not provided; Ashby lists extra cities inside one post instead of publishing duplicates |
+| `employment_type` | `employmentType` (`FullTime`, `Intern`, `Temporary`, …) |
+| `workplace_type` | `workplaceType` mapped: `Remote` → `remote`, `Hybrid` → `hybrid`, `OnSite` → `onsite`; `null` or anything else → `unknown`. `isRemote` is ignored — it's `true` on Hybrid posts |
+| `raw` | the job object |
+
 ## Filtering and errors
 
 - **Stale filter:** postings older than 30 days (by `posted_at`) are dropped and reported as "skipped (stale)" in the end-of-run report. It's the only filter sourcing applies — role/location/tech fit is decided entirely by `matching/`.
-- **Pacing:** `await asyncio.sleep(WAIT_TIME)` (1.5 s, `constants/constants.py`) after each fetched board — all Greenhouse boards share one host, so back-to-back requests risk a 429. `asyncio.sleep`, not `time.sleep`, so the shared service isn't blocked.
+- **Pacing:** `await asyncio.sleep(WAIT_TIME)` (1.5 s, `constants/constants.py`) after each fetched board — all boards of one ATS share one host, so back-to-back requests risk a 429. `asyncio.sleep`, not `time.sleep`, so the shared service isn't blocked.
 - **Timeout:** httpx's default (5 s), kept deliberately. On a slow connection some boards then fail as `FETCH_FAILED` (`"http error"`) and come back next run; a run on 2026-11-20's slow network lost 8 of 9 boards this way.
 - **Errors:** a board that fails to fetch (e.g. a 404 after a rename) is skipped and reported ("board fetch failed: acme (http error)" — Greenhouse's fetch doesn't distinguish a 404 from a timeout: `"http error"`, `"invalid json"` or `"no job list"`); a single posting that can't be normalized (e.g. a required field is `None`) is skipped and reported while the rest of its board proceeds. Nothing is auto-disabled — a repeating failure in the report is the user's cue to fix the entry.
 
-Built for Greenhouse (2026-11-20): `source("greenhouse")` → 595 postings from all 9 enabled boards, 1,001 stale, no other skips. Ashby is the next adapter (2 starter companies use it); Lever and Workday later. Tests deferred. Starter list checked live 2026-11-20: 9 of 11 boards return jobs; doctolib and getyourguide turned out to be on Ashby — listed as `ashby`, disabled until the Ashby adapter exists. See `../CLAUDE.md` for the decision history.
+Built for Greenhouse and Ashby. Live on 2026-12-01: `source("greenhouse")` → 551 postings from 9 boards (1,026 stale); `source("ashby")` → 89 from doctolib and getyourguide (127 stale; `workplace_type` 88 hybrid, 1 onsite). No other skips. Lever and Workday later. Tests deferred. See `../CLAUDE.md` for the decision history.

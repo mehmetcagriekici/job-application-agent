@@ -1,6 +1,6 @@
 # Job-application automation project
 
-- We are designing and building an automated AI agent to apply to jobs for the user, inside this folder (`agent/`). `sourcing/` (Greenhouse), `matching/` and `tailoring/` have working code; the rest is design (see Status).
+- We are designing and building an automated AI agent to apply to jobs for the user, inside this folder (`agent/`). `sourcing/` (Greenhouse, Ashby), `matching/` and `tailoring/` have working code; the rest is design (see Status).
 - **No code.** Do not write, scaffold, or edit any code for this project unless the user explicitly asks for code to be written. Default mode is discussion/design only.
 - Act as a rubber duck: help the user think through the design out loud, ask clarifying questions, poke at assumptions and edge cases — don't jump to solutions or implementation.
 - This constraint applies specifically to the agent-building project itself, not to the existing cover-letter/resume workflow at the repo root, which continues as-is and is governed by the root `CLAUDE.md`.
@@ -26,7 +26,7 @@
 
 ## Status
 
-- **Built, in use (code, committed):** `source_of_truth/` (data), `sourcing/` (Greenhouse only; Ashby next), `matching/`, `tailoring/`. Tests in `tests/` (pytest: gap rules, `fit_facts()`) are the user's to write.
+- **Built, in use (code, committed):** `source_of_truth/` (data), `sourcing/` (Greenhouse and Ashby; Lever, Workday later), `matching/`, `tailoring/`. Tests in `tests/` (pytest: gap rules, `fit_facts()`) are the user's to write.
 - **Design only (README, no code):** `form_automation/`, `tracking/`, `review_gate/`, and the runner that ties the pipeline together (ranking, cap, stopping on infrastructure failures, re-check before submit).
 
 ## Decision log
@@ -136,6 +136,13 @@ Dates are when a decision was made; where a later entry supersedes an earlier on
 - `source(ats)` written (by the user, 11-20) in `sourcing/source.py`: an `adapters` dict in that file (moved there from `constants/`), `ValueError` for an unknown ATS (not caught inside `source()` — a misconfigured instance should stop the run, not end it quietly with nothing), a failed board's `Skip` then `continue`, `companies.json` re-read per call, `await asyncio.sleep(1.5)` between boards. Verified live: 595 postings from 9 boards in 8 s on a normal connection.
 - Timeout: httpx's 5 s default kept (the user's call). On 2026-11-20's slow network a connect took ~36 s and 8 of 9 boards failed as `FETCH_FAILED`; accepted — they come back next run. Considered: `timeout=60`.
 - **Sourcing marked built for Greenhouse.** Next adapter: Ashby (doctolib, getyourguide), before Lever.
+
+**2026-11-29 — Ashby adapter**
+- Ashby's posting API (`api.ashbyhq.com/posting-api/job-board/{board}`) sends no company name. `companies.json` gains an optional `company` field, filled only for ATSs without a name in the API (Ashby) — typed once by the user, so the 10-20 rule ("no slug fallback") holds. Rejected: reading the name from Ashby's public board page (`jobs.ashbyhq.com/{board}` has it, but it's HTML, not an API — one more request per board and breaks on a redesign); `company = None` (every Ashby post would be skipped). `AshbyPosting` keeps Ashby's camelCase keys (a `TypedDict` must match the data). `secondaryLocations` left out for now (6 of 219 posts, all same-country). `isRemote` ignored — it's `true` on Hybrid posts; `workplaceType` used instead.
+- Reshape takes the whole `companies.json` entry, not the board slug (12-01), so Ashby can read `company`; Greenhouse's reshape changed only its first parameter. Rejected: an optional `company` argument (the user: "sloppy"); Ashby's reshape re-reading `companies.json` itself (reshape would stop being pure, and the file would be read twice). A malformed entry raises `ValueError` (config error, like an unknown ATS). `source()` passes over other-ATS and disabled entries silently — reporting them as "malformed" was noise on every run.
+- `parse_time()` moved to `sourcing/helpers/helpers.py`, shared by both adapters. Greenhouse's `raw` is now the bare job object, like Ashby's — supersedes the `{"greenhouse": job}` wrapper (10-23); matches the README.
+- `workplaceType` mapped by a dict typed `dict[str, Literal[...]]` with an `"unknown"` default — a first version compared against lowercase values and silently made all 89 posts `unknown`.
+- **Ashby adapter built.** Live: 89 postings (doctolib 62, getyourguide 27); with Greenhouse's 551, 640 across 11 companies. Both Ashby entries enabled. Still open: Ashby's reshape `html.unescape`s HTML that's already real (`BACKLOG.md`).
 
 ## Open questions
 
