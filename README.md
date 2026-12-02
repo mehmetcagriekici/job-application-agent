@@ -9,7 +9,7 @@ Kept separate from the manual cover-letter/resume workflow at the repo root (`..
 | Folder | Status | Purpose |
 |---|---|---|
 | [`source_of_truth/`](source_of_truth/README.md) | Built, in use | Profile store the rest of the pipeline reads from |
-| [`sourcing/`](sourcing/README.md) | Built (Greenhouse, Ashby) | Pulls job listings from ATS career pages |
+| [`sourcing/`](sourcing/README.md) | Built (Greenhouse, Ashby, Lever) | Pulls job listings from ATS career pages |
 | [`matching/`](matching/README.md) | Built, in use | Fit-scoring against the profile store |
 | [`tailoring/`](tailoring/README.md) | Built, in use | Generates per-job resume/cover letter and screening-question answers |
 | [`form_automation/`](form_automation/README.md) | Planned | Per-ATS form-filling and submission |
@@ -31,7 +31,7 @@ A duplicate check against `tracking/` runs right after sourcing, before matching
 
 ## Deployment model
 
-Runs on a local k8s distro (k3s/minikube-style) on the user's own machine. The Go orchestrator runs as multiple instances, one per ATS target (Greenhouse, Lever, etc.) — not per module, not per job board (LinkedIn/Glassdoor are out of scope). The Python and TypeScript services are shared singletons every Go instance calls into, not one trio per instance. `source_of_truth/` is a single shared, read-only resource; `tracking/` is shared and read-write. The user starts/restarts instances manually and reads the end-of-run report afterward — this isn't a hands-off system.
+Runs on a local k8s distro (k3s/minikube-style) on the user's own machine. The Go orchestrator runs as multiple instances, one per ATS target (Greenhouse, Ashby, Lever) — not per module, not per job board (LinkedIn/Glassdoor are out of scope). The Python and TypeScript services are shared singletons every Go instance calls into, not one trio per instance. `source_of_truth/` is a single shared, read-only resource; `tracking/` is shared and read-write. The user starts/restarts instances manually and reads the end-of-run report afterward — this isn't a hands-off system.
 
 ## Run lifecycle
 

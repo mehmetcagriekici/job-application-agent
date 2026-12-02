@@ -3,6 +3,17 @@ from enum import Enum
 from typing import Literal, TypedDict
 
 
+class LeverPosting(TypedDict):
+    id: str
+    text: str
+    categories: dict[Literal["location", "commitment"], str]
+    hostedUrl: str
+    createdAt: int
+    workplaceType: Literal["hybrid", "onsite", "remote"]
+    descriptionPlain: str
+    lists: list[dict[Literal["text", "content"], str]]
+
+
 class AshbyPosting(TypedDict):
     id: str
     title: str
@@ -38,7 +49,7 @@ class Posting(TypedDict):
     url: str | None
     posted_at: datetime | None
     requisition_key: str | None
-    raw: GreenhousePosting | AshbyPosting
+    raw: GreenhousePosting | AshbyPosting | LeverPosting
 
 
 class SkipReason(Enum):

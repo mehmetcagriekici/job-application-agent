@@ -8,6 +8,8 @@ from sourcing.fetch.ashby.fetch import fetch as ashby_fetch
 from sourcing.fetch.ashby.reshape import reshape as ashby_reshape
 from sourcing.fetch.greenhouse.fetch import fetch as greenhouse_fetch
 from sourcing.fetch.greenhouse.reshape import reshape as greenhouse_reshape
+from sourcing.fetch.lever.fetch import fetch as lever_fetch
+from sourcing.fetch.lever.reshape import reshape as lever_reshape
 from sourcing.normalize.normalize import normalize
 
 adapters = {
@@ -19,6 +21,10 @@ adapters = {
             'fetch': ashby_fetch,
             'reshape': ashby_reshape,
             },
+        'lever': {
+            'fetch': lever_fetch,
+            'reshape': lever_reshape,
+            }
         }
 
 

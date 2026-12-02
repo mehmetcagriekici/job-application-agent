@@ -10,11 +10,11 @@
   { "ats": "greenhouse", "board": "monzo", "enabled": true, "note": "" },
   { "ats": "ashby", "board": "getyourguide", "company": "GetYourGuide", "enabled": true, "note": "Moved from Greenhouse to Ashby (checked 2026-11-20)" },
   { "ats": "greenhouse", "board": "trivago", "enabled": true, "note": "" },
-  { "ats": "lever", "board": "spotify", "company": "Spotify", "enabled": false, "note": "Lever (checked 2026-12-01): 103 jobs, 34 engineering; London, Stockholm, New York — enable once the Lever adapter exists" },
-  { "ats": "lever", "board": "palantir", "company": "Palantir", "enabled": false, "note": "Lever (checked 2026-12-01): 299 jobs, mostly US (New York, D.C.), some London; government/defense work — enable once the Lever adapter exists" },
-  { "ats": "lever", "board": "contentsquare", "company": "Contentsquare", "enabled": false, "note": "Lever (checked 2026-12-01): 25 jobs; Paris, London — enable once the Lever adapter exists" },
-  { "ats": "lever", "board": "doctrine", "company": "Doctrine", "enabled": false, "note": "Lever (checked 2026-12-01): 41 jobs, 11 engineering; Paris — enable once the Lever adapter exists" },
-  { "ats": "lever", "board": "malt", "company": "Malt", "enabled": false, "note": "Lever (checked 2026-12-01): 32 jobs; Paris, London, Berlin — enable once the Lever adapter exists" },
-  { "ats": "lever", "board": "blablacar", "company": "BlaBlaCar", "enabled": false, "note": "Lever (checked 2026-12-01): 8 jobs; Paris — enable once the Lever adapter exists" },
-  { "ats": "lever", "board": "swile", "company": "Swile", "enabled": false, "note": "Lever (checked 2026-12-01): 23 jobs but none posted in the last 30 days; Montpellier, Paris — enable once the Lever adapter exists" }
+  { "ats": "lever", "board": "spotify", "company": "Spotify", "enabled": true, "note": "Lever (checked 2026-12-01): 103 jobs, 34 engineering; London, Stockholm, New York" },
+  { "ats": "lever", "board": "palantir", "company": "Palantir", "enabled": true, "note": "Lever (checked 2026-12-01): 299 jobs, mostly US (New York, D.C.), some London; government/defense work" },
+  { "ats": "lever", "board": "contentsquare", "company": "Contentsquare", "enabled": true, "note": "Lever (checked 2026-12-01): 25 jobs; Paris, London" },
+  { "ats": "lever", "board": "doctrine", "company": "Doctrine", "enabled": true, "note": "Lever (checked 2026-12-01): 41 jobs, 11 engineering; Paris" },
+  { "ats": "lever", "board": "malt", "company": "Malt", "enabled": true, "note": "Lever (checked 2026-12-01): 32 jobs; Paris, London, Berlin" },
+  { "ats": "lever", "board": "blablacar", "company": "BlaBlaCar", "enabled": true, "note": "Lever (checked 2026-12-01): 8 jobs; Paris" },
+  { "ats": "lever", "board": "swile", "company": "Swile", "enabled": true, "note": "Lever (checked 2026-12-01): 23 jobs but none posted in the last 30 days; Montpellier, Paris" }
 ]

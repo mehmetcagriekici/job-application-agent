@@ -1,6 +1,6 @@
 # Job-application automation project
 
-- We are designing and building an automated AI agent to apply to jobs for the user, inside this folder (`agent/`). `sourcing/` (Greenhouse, Ashby), `matching/` and `tailoring/` have working code; the rest is design (see Status).
+- We are designing and building an automated AI agent to apply to jobs for the user, inside this folder (`agent/`). `sourcing/` (Greenhouse, Ashby, Lever), `matching/` and `tailoring/` have working code; the rest is design (see Status).
 - **No code.** Do not write, scaffold, or edit any code for this project unless the user explicitly asks for code to be written. Default mode is discussion/design only.
 - Act as a rubber duck: help the user think through the design out loud, ask clarifying questions, poke at assumptions and edge cases — don't jump to solutions or implementation.
 - This constraint applies specifically to the agent-building project itself, not to the existing cover-letter/resume workflow at the repo root, which continues as-is and is governed by the root `CLAUDE.md`.
@@ -26,7 +26,7 @@
 
 ## Status
 
-- **Built, in use (code, committed):** `source_of_truth/` (data), `sourcing/` (Greenhouse and Ashby; Lever left), `matching/`, `tailoring/`. Tests in `tests/` (pytest: gap rules, `fit_facts()`) are the user's to write.
+- **Built, in use (code, committed):** `source_of_truth/` (data), `sourcing/` (Greenhouse, Ashby, Lever — every v1 ATS), `matching/`, `tailoring/`. Tests in `tests/` (pytest: gap rules, `fit_facts()`) are the user's to write.
 - **Design only (README, no code):** `form_automation/`, `tracking/`, `review_gate/`, and the runner that ties the pipeline together (ranking, cap, stopping on infrastructure failures, re-check before submit).
 
 ## Decision log
@@ -145,6 +145,14 @@ Dates are when a decision was made; where a later entry supersedes an earlier on
 - **Ashby adapter built.** Live: 89 postings (doctolib 62, getyourguide 27); with Greenhouse's 551, 640 across 11 companies. Both Ashby entries enabled. Ashby's reshape no longer `html.unescape`s its already-real HTML (fixed by the user the same day).
 - **Workday dropped from v1** (the user's call): no public job API, so Lever is the only adapter left. Supersedes "Workday last" (10-20).
 - Lever companies added to `companies.json` (12-01, by Claude at the user's request; all `enabled: false` until a Lever adapter exists): spotify, palantir, contentsquare, doctrine, malt, blablacar, swile — 7 of 25 probed European tech slugs had a Lever board. Kept by the user despite Palantir (mostly US, government/defense) and Swile (nothing fresh). Lever's API sends no company name (filled via `company`, as for Ashby), dates are epoch ms (`createdAt` — `parse_time()` won't fit), `workplaceType` is already lowercase.
+
+**2026-12-02 — Lever adapter**
+- `api.lever.co/v0/postings/{board}?mode=json`; bare-list response. Fetch's first version reported an empty board as `FETCH_FAILED` — dropped: no openings isn't a failure (Greenhouse and Ashby return an empty list too).
+- `description` = `descriptionPlain` + each of `lists` (heading + `<li>` items), `None` when neither exists. Reason: the requirements live in `lists` (196 of 210 posts; on a Spotify post ~1,000 chars of description vs ~3,900 in lists); `descriptionPlain` alone would hide them from matching and the gap rules. `additional` (benefits) left out, which also keeps benefit-line years out of the experience rule.
+- `parse_epoch()` added to `helpers/` for `createdAt` (epoch ms → UTC-aware `datetime`, `None` in → `None` out). Fixed during review: a missing division by 1000 (crashed on year 57,487), a naive result (every post would have been skipped), a `0` default (a missing date became 1970 and would have been reported as stale, not missing), and `null` values getting past `.get(key, default)` defaults. A non-number `createdAt` is left uncaught (the user's call: Lever always sends a number).
+- `workplaceType` mapped through a dict with an `unknown` default, though Lever's values already match — guards `null` and unexpected values. The first `LeverPosting` had `"on-site"`; real data says `"onsite"`.
+- **Lever adapter built; sourcing covers every v1 ATS.** Live: 70 postings from 7 boards; with Greenhouse 574 and Ashby 85, 729 across 18 companies. Lever's slow whole-board responses (doctrine: 40 s) time out under httpx's 5 s default — 1–2 Lever boards per run; the timeout stays a user decision.
+- Docs pass with it: the README's `Skip` examples now match normalize's actual `what`/`detail` texts ("skipping post {id}", "missing fields: …", "post is more than 30 days old"); `company`'s source, `posted_at` per ATS, and the per-ATS types brought up to date.
 
 ## Open questions
 
