@@ -154,10 +154,17 @@ Dates are when a decision was made; where a later entry supersedes an earlier on
 - **Lever adapter built; sourcing covers every v1 ATS.** Live: 70 postings from 7 boards; with Greenhouse 574 and Ashby 85, 729 across 18 companies. Lever's slow whole-board responses (doctrine: 40 s) time out under httpx's 5 s default — 1–2 Lever boards per run; the timeout stays a user decision.
 - Docs pass with it: the README's `Skip` examples now match normalize's actual `what`/`detail` texts ("skipping post {id}", "missing fields: …", "post is more than 30 days old"); `company`'s source, `posted_at` per ATS, and the per-ATS types brought up to date.
 
+**2026-12-03 — title filter in matching**
+- First live end-to-end check (12-02, sourcing → matching on 708 real postings; stage 2, generation, stopped by the user as unneeded): the pieces work together, but 423 passed, sales/consulting included — company boilerplate (GitLab 95/97, Celonis 100/100) matched the candidate's tech facts. The user's concern: only non-tech jobs passing (not volume, not location).
+- Fix: a title check in `evaluate_posting()`, after building the documents, before `HybridSearch` (the user's placement — keeps "one call per posting decides fit", and fit stays in matching, not sourcing or the runner). `title_preferences` `{include, exclude}` at the top level of `preferences.json` (beside `"preferences"`, so never indexed as a fact); lists written by Claude from 505 live titles at the user's request. Whole-word, case-insensitive regex; empty list or missing key = skip (the user's call, over raising); rejected postings return every usual key plus `rejected_by: "title_preferences"`, searched ones `rejected_by: None`. Renamed from `title_rule` — the user: it's a preference, not a rule. Rejected: raising the threshold (boilerplate hits good and bad postings alike); scoring the title separately (another score to calibrate).
+- Wiring (by the user): `_preference_documents` → `(docs, TitlePreferences | None)`, `build_source_of_truth_documents` → a tuple (only caller: `evaluate_posting`), `TitlePreferences` `TypedDict` in `matching/custom_types/`. Fixed in review: swapped `re.search` arguments (every title failed), an inverted exclude test, empty lists building a match-everything `\b()\b`, `return {}` (callers would `KeyError`), a `+=` that added the tuple's parts as list items.
+- Live result: 751 → 69 titles → 64 pass, all engineering roles; matching 202 s → 14 s. New evidence for the open threshold question: two clear fits (GetYourGuide backend SE) now fail at 4 fit facts.
+- Pre-existing, unrelated: Pyright flags `matching/semantic_index/semantic_index.py:40` (`Tensor` vs `ndarray` return type); present at HEAD before this change.
+
 ## Open questions
 
 - **`review_gate/`** — designed 2026-10-08 (see `review_gate/README.md`), not built. No longer the fix for `BACKLOG.md`'s FIX NOW item (2026-10-13); when to build it is undecided.
 - **Form-answers call** has never run at 14B; first real exercise when `form_automation/` supplies questions.
-- **Fixtures** still use the old shape with `requirements` lists; move them to the normalized shape, then recalibrate — ideally on real postings from the first adapter.
+- **Fixtures** still use the old shape with `requirements` lists; move them to the normalized shape, then recalibrate — on real postings now that all three adapters exist. Since the title check (12-03), the minimum of 5 fit facts rejects some clear fits (GetYourGuide backend SE at 4).
 - **`projects-detail.json`** has no entry for Message Notification Router (user to write).
 - **Domain** for the Cloudflare Tunnel isn't registered yet.

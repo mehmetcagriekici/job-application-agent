@@ -2,7 +2,7 @@ import json
 import logging
 import os
 
-from matching.custom_types.custom_types import Document
+from matching.custom_types.custom_types import Document, TitlePreferences
 
 logger = logging.getLogger(__name__)
 
@@ -113,15 +113,21 @@ def _general_story_documents(general_stories: dict) -> list[Document]:
     ]
 
 
-def _preference_documents(preferences: dict) -> list[Document]:
+def _preference_documents(preferences: dict) -> tuple[list[Document], TitlePreferences | None]:
     documents = []
+    title_preferences = None
     for key, value in preferences.get("preferences", {}).items():
         documents.append(Document(id=f"preference:{key}", content=_dumps({key: value})))
-    return documents
+    tp = preferences.get('title_preferences')
+    if tp:
+        title_preferences = tp
+    return documents, title_preferences
 
 
 # one Document per atomic fact, built from the five source_of_truth files
-def build_source_of_truth_documents(source_of_truth_dir: str) -> list[Document]:
+def build_source_of_truth_documents(
+    source_of_truth_dir: str,
+) -> tuple[list[Document], TitlePreferences | None]:
     profile = _load_json(os.path.join(source_of_truth_dir, "profile.json"))
     projects_detail = _load_json(os.path.join(source_of_truth_dir, "projects-detail.json"))
     known_gaps = _load_json(os.path.join(source_of_truth_dir, "known-gaps.json"))
@@ -138,8 +144,9 @@ def build_source_of_truth_documents(source_of_truth_dir: str) -> list[Document]:
     documents += _job_preference_documents(profile)
     documents += _known_gap_documents(known_gaps)
     documents += _general_story_documents(general_stories)
-    documents += _preference_documents(preferences)
-    return documents
+    d, title_preferences = _preference_documents(preferences)
+    documents += d
+    return documents, title_preferences
 
 
 # The posting fields that carry content. Everything that reads a posting's text

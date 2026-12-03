@@ -1,9 +1,12 @@
+import re
+
 from matching.constants.constants import (
     MATCH_MIN_FACTS,
     MATCH_RRF_THRESHOLD,
     NON_FIT_FACT_IDS,
     NON_FIT_FACT_PREFIXES,
 )
+from matching.custom_types.custom_types import TitlePreferences
 from matching.document_builder.document_builder import (
     build_source_of_truth_documents,
     job_posting_to_query,
@@ -33,6 +36,21 @@ def is_match(
     return fit_fact_count(rrf_results, threshold) >= min_facts
 
 
+# for job titles
+def title_matches(title: str, title_preferences: TitlePreferences) -> bool:
+    include = title_preferences.get('include', [])
+    exclude = title_preferences.get('exclude', [])
+    if include:
+        include_pattern = r"\b(" + "|".join(re.escape(w) for w in include) + r")\b"
+        if re.search(include_pattern, title, re.IGNORECASE) is None:
+            return False
+    if exclude:
+        exclude_pattern = r"\b(" + "|".join(re.escape(w) for w in exclude) + r")\b"
+        if re.search(exclude_pattern, title, re.IGNORECASE):
+            return False
+    return True
+
+
 # full orchestration: source_of_truth files -> Documents -> hybrid_search -> verdict.
 # no caching layer, by design (see matching/README.md) — everything is rebuilt
 # fresh on every call.
@@ -42,7 +60,16 @@ def evaluate_posting(
     threshold: float = MATCH_RRF_THRESHOLD,
     min_facts: int = MATCH_MIN_FACTS,
 ) -> dict:
-    documents = build_source_of_truth_documents(source_of_truth_dir)
+    documents, title_preferences = build_source_of_truth_documents(source_of_truth_dir)
+    if title_preferences is not None and not title_matches(job_posting['title'], title_preferences):
+        return {
+                "passed": False,
+                "matching_fact_count": 0,
+                "matching_facts": [],
+                "matching_fact_ids": [],
+                "results": [],
+                "rejected_by": "title_preferences",
+               }
     search = HybridSearch(documents)
     query = job_posting_to_query(job_posting)
     results = search.rrf_search(query)
@@ -60,4 +87,5 @@ def evaluate_posting(
         "matching_facts": matching_facts,
         "matching_fact_ids": [r["doc_id"] for r in matching_facts],
         "results": results,
+        "rejected_by": None,
     }

@@ -1,3 +1,5 @@
+from typing import TypedDict
+
 from pydantic import BaseModel
 
 
@@ -5,3 +7,9 @@ from pydantic import BaseModel
 class Document(BaseModel):
     id: str
     content: str
+
+
+# job title preferences for source of truth
+class TitlePreferences(TypedDict):
+    include: list[str]
+    exclude: list[str]
