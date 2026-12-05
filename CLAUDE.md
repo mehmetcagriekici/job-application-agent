@@ -27,7 +27,8 @@
 ## Status
 
 - **Built, in use (code, committed):** `source_of_truth/` (data), `sourcing/` (Greenhouse, Ashby, Lever — every v1 ATS), `matching/`, `tailoring/`. Tests in `tests/` (pytest: gap rules, `fit_facts()`) are the user's to write.
-- **Design only (README, no code):** `form_automation/`, `tracking/`, `review_gate/`, and the runner that ties the pipeline together (ranking, cap, stopping on infrastructure failures, re-check before submit).
+- **In progress:** `tracking/` (types, `read()` validation).
+- **Design only (README, no code):** `form_automation/`, `review_gate/`, and the runner that ties the pipeline together (ranking, cap, stopping on infrastructure failures, re-check before submit).
 
 ## Decision log
 
@@ -160,6 +161,12 @@ Dates are when a decision was made; where a later entry supersedes an earlier on
 - Wiring (by the user): `_preference_documents` → `(docs, TitlePreferences | None)`, `build_source_of_truth_documents` → a tuple (only caller: `evaluate_posting`), `TitlePreferences` `TypedDict` in `matching/custom_types/`. Fixed in review: swapped `re.search` arguments (every title failed), an inverted exclude test, empty lists building a match-everything `\b()\b`, `return {}` (callers would `KeyError`), a `+=` that added the tuple's parts as list items.
 - Live result: 751 → 69 titles → 64 pass, all engineering roles; matching 202 s → 14 s. New evidence for the open threshold question: two clear fits (GetYourGuide backend SE) now fail at 4 fit facts.
 - Pre-existing, unrelated: Pyright flags `matching/semantic_index/semantic_index.py:40` (`Tensor` vs `ndarray` return type); present at HEAD before this change.
+
+**2026-12-05 — tracking started**
+- Records and exclusions share one folder, `tracking/records/` (git-ignored), told apart by `kind`; local for v1 (a k8s volume later — a pod's filesystem doesn't survive restarts).
+- All three dedup checks kept (id, company + title, company + requisition), as three key sets built once per run. Considered and rejected: keying files by company + title instead of id (misses a title edited on a live posting); one key from all four fields (matches only when all agree — an AND where dedup needs an OR).
+- `ExclusionReason` Enum: tailoring's four content failures by name, plus `USER_REJECTED`; tracking doesn't import tailoring. Tracking has its own `SkipReason`, not sourcing's.
+- A malformed record raises instead of being skipped (own state, not outside data). `read()` only validates and types; lowercase + trim belongs to dedup.
 
 ## Open questions
 

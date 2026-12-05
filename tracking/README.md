@@ -20,4 +20,10 @@ State store logging what was applied to, when, status, and the generated materia
 
 **Generated-artifact lifecycle:** `tailoring/`'s per-application resume/cover-letter files land on disk, then get deleted once that application's process concludes — create, use (attach/submit), delete, so working files don't accumulate. Only safe because `tracking/` persists the full text first. "Concludes" means sent (via the Application API), rejected (by the user — the Controller never rejects, it only routes to review), or answered (a one-page overflow also emails the user directly — the file is kept until the user replies).
 
-Planning stage — no code yet. See `../CLAUDE.md`.
+**Records (in progress):** one JSON file per posting in `records/` (git-ignored — it holds the companies applied to and, later, the generated text), named `filename_stem(id)`. Fields: `id`, `company`, `title`, `requisition_key`, `kind` (`"applied"` | `"excluded"`), `reason` (an `ExclusionReason`, `None` exactly when applied), `date` (when the record was written, timezone-aware, stored as ISO text). Types in `custom_types/`.
+
+**Reading:** `read()` returns every record as a `Record`. A malformed record raises `ValueError` naming the file and field — never skipped: records are the pipeline's own state, and skipping one would silently forget an application or a rejection. Comparison keys (lowercase + trim) are built by dedup, not by `read()`, so records keep their original text.
+
+**Dedup (not built):** three key sets built once per run from the records — ids, company + title, company + `requisition_key` — and a posting matching any of them is dropped with a `Skip` (`DUPLICATE_ID`, `DUPLICATE_TITLE`, `DUPLICATE_REQUISITION`).
+
+Built so far: types, `read()`'s validation. Still to do: building the `Record` in `read()`, dedup, `write/`.

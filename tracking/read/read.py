@@ -1,0 +1,38 @@
+from pathlib import Path
+
+from tracking.constants.constants import MALFORMED_RECORD, RECORDS
+from tracking.custom_types.custom_types import ExclusionReason, Record
+from tracking.helpers.helpers import read_file
+
+KINDS = ('applied', 'excluded')
+REASONS = {r.value for r in ExclusionReason}
+
+
+def malformed(path: Path, why: str) -> ValueError:
+    return ValueError(f"{MALFORMED_RECORD} {path.name}: {why}")
+
+
+def read() -> list[Record]:
+    data = read_file(RECORDS)
+    records: list[Record] = []
+    for path, d in data:
+        if not isinstance(d, dict):
+            raise malformed(path, "not a JSON object")
+        for key in ('id', 'company', 'title', 'date'):
+            if not isinstance(d.get(key), str):
+                raise malformed(path, f"{key} must be a string, got {d.get(key)!r}")
+        if d.get('kind') not in KINDS:
+            raise malformed(path, f"kind must be one of {KINDS}, got {d.get('kind')!r}")
+        for key in ('requisition_key', 'reason'):
+            if key not in d:
+                raise malformed(path, f"missing key {key}")
+        if d['requisition_key'] is not None and not isinstance(d['requisition_key'], str):
+            req = d['requisition_key']
+            raise malformed(path,
+                            f"requisition_key must be a string or null, got {req!r}"
+                            )
+        if d['reason'] is not None and d['reason'] not in REASONS:
+            raise malformed(path, f"unknown reason {d['reason']!r}")
+        if (d['kind'] == 'applied') != (d['reason'] is None):
+            raise malformed(path, f"kind {d['kind']!r} with reason {d['reason']!r}")
+    return records
