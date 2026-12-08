@@ -4,8 +4,6 @@ from pathlib import Path
 from typing import Any
 
 
-# Returns (path, parsed JSON) pairs, so a bad record can be reported by
-# filename.
 def read_file(path: Path) -> list[tuple[Path, Any]]:
     data: list[tuple[Path, Any]] = []
     for file_path in path.glob('*.json'):
@@ -14,7 +12,5 @@ def read_file(path: Path) -> list[tuple[Path, Any]]:
     return data
 
 
-def parse_time(value: str | None) -> datetime | None:
-    if value is None:
-        return None
+def parse_time(value: str) -> datetime:
     return datetime.fromisoformat(value)

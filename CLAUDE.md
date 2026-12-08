@@ -27,7 +27,7 @@
 ## Status
 
 - **Built, in use (code, committed):** `source_of_truth/` (data), `sourcing/` (Greenhouse, Ashby, Lever — every v1 ATS), `matching/`, `tailoring/`. Tests in `tests/` (pytest: gap rules, `fit_facts()`) are the user's to write.
-- **In progress:** `tracking/` (types, `read()` validation).
+- **In progress:** `tracking/` (types and `read()` done; dedup's first version committed, not correct yet).
 - **Design only (README, no code):** `form_automation/`, `review_gate/`, and the runner that ties the pipeline together (ranking, cap, stopping on infrastructure failures, re-check before submit).
 
 ## Decision log
@@ -167,6 +167,11 @@ Dates are when a decision was made; where a later entry supersedes an earlier on
 - All three dedup checks kept (id, company + title, company + requisition), as three key sets built once per run. Considered and rejected: keying files by company + title instead of id (misses a title edited on a live posting); one key from all four fields (matches only when all agree — an AND where dedup needs an OR).
 - `ExclusionReason` Enum: tailoring's four content failures by name, plus `USER_REJECTED`; tracking doesn't import tailoring. Tracking has its own `SkipReason`, not sourcing's.
 - A malformed record raises instead of being skipped (own state, not outside data). `read()` only validates and types; lowercase + trim belongs to dedup.
+
+**2026-12-08 — tracking read() done, dedup started**
+- `read()` builds typed records: `reason` → `ExclusionReason` only when not `None`; a bad or timezone-less date is a malformed record naming the file (a naive date would otherwise fail later, comparing against aware ones).
+- `dedup(posts, records)` takes records as a parameter (pure, testable without files) and imports sourcing's `Posting` — the data it receives — rather than copying it; tracking still defines its own `Record`/`ExclusionReason`.
+- First dedup version (by the user) committed with known bugs, found by a five-posting run: title and requisition keys without company, `None` requisition keys matching each other (dropped every Lever/Ashby posting once one record existed), no lowercase + trim. Undecided: dropping duplicates within the same run (option A, recommended — kept postings' keys added to the sets) vs. leaving it to the runner.
 
 ## Open questions
 

@@ -24,6 +24,6 @@ State store logging what was applied to, when, status, and the generated materia
 
 **Reading:** `read()` returns every record as a `Record`. A malformed record raises `ValueError` naming the file and field — never skipped: records are the pipeline's own state, and skipping one would silently forget an application or a rejection. Comparison keys (lowercase + trim) are built by dedup, not by `read()`, so records keep their original text.
 
-**Dedup (not built):** three key sets built once per run from the records — ids, company + title, company + `requisition_key` — and a posting matching any of them is dropped with a `Skip` (`DUPLICATE_ID`, `DUPLICATE_TITLE`, `DUPLICATE_REQUISITION`).
+**Dedup (in progress):** `dedup(posts, records) -> (kept, skips)` in `dedup/` — pure, takes `read()`'s records rather than reading files. Three key sets built once per run from the records — ids, (company, title), (company, `requisition_key`), company and title lowercased + trimmed, records without a `requisition_key` left out of the third — and a posting matching any of them is dropped with a `Skip` (`DUPLICATE_ID`, `DUPLICATE_TITLE`, `DUPLICATE_REQUISITION`). Takes sourcing's `Posting` type (imported, not copied).
 
-Built so far: types, `read()`'s validation. Still to do: building the `Record` in `read()`, dedup, `write/`.
+Built so far: types, `read()` (validates and returns typed records; bad or naive dates are malformed). Dedup's first version is committed but not correct yet — keys are title and requisition alone (no company), `None` requisition keys match each other, no lowercase + trim. Open: whether dedup also drops duplicates within the same run (one job in several locations). Still to do: finish dedup, `write/`.
