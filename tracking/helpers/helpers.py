@@ -4,6 +4,10 @@ from pathlib import Path
 from typing import Any
 
 
+def normalize_string(text: str) -> str:
+    return ' '.join(text.casefold().split())
+
+
 def read_file(path: Path) -> list[tuple[Path, Any]]:
     data: list[tuple[Path, Any]] = []
     for file_path in path.glob('*.json'):

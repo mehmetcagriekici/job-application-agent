@@ -27,7 +27,7 @@
 ## Status
 
 - **Built, in use (code, committed):** `source_of_truth/` (data), `sourcing/` (Greenhouse, Ashby, Lever — every v1 ATS), `matching/`, `tailoring/`. Tests in `tests/` (pytest: gap rules, `fit_facts()`) are the user's to write.
-- **In progress:** `tracking/` (types and `read()` done; dedup's first version committed, not correct yet).
+- **In progress:** `tracking/` (types, `read()` and dedup built; `write/` not started).
 - **Design only (README, no code):** `form_automation/`, `review_gate/`, and the runner that ties the pipeline together (ranking, cap, stopping on infrastructure failures, re-check before submit).
 
 ## Decision log
@@ -173,6 +173,12 @@ Dates are when a decision was made; where a later entry supersedes an earlier on
 - `dedup(posts, records)` takes records as a parameter (pure, testable without files) and imports sourcing's `Posting` — the data it receives — rather than copying it; tracking still defines its own `Record`/`ExclusionReason`.
 - First dedup version (by the user) committed with known bugs, found by a five-posting run: title and requisition keys without company, `None` requisition keys matching each other (dropped every Lever/Ashby posting once one record existed), no lowercase + trim. Undecided: dropping duplicates within the same run (option A, recommended — kept postings' keys added to the sets) vs. leaving it to the runner.
 
+**2026-12-09 — tracking dedup built**
+- Fixed the 12-08 bugs: company in the title and requisition keys, `None` requisition keys neither added nor checked (an earlier fix raised on them, which would have stopped every Lever/Ashby run), a missing `continue` that left a posting both skipped and kept. Invariant used to check it: every posting lands in exactly one of kept/skips.
+- **Option A chosen** (the user): kept postings add their keys to the sets, so a job seen again in the same run is dropped. Rejected: leaving within-run duplicates to the runner (each copy would cost matching and ~1 h of generation).
+- `normalize_string` = casefold + collapse whitespace. Rejected: NFKD + ASCII-ignore (the user's first version) — it deletes characters without an ASCII base, so Turkish `ı` vanished and Japanese/Cyrillic titles became `""`, colliding with each other.
+- Live Greenhouse run: 555 → 420 kept with no records; a hand-written record (fake id, title upper-cased and padded) caught its posting by title. 59 of the within-run drops were same-title openings with different requisition keys — the company + title check merges them by design; kept for v1.
+
 ## Open questions
 
 - **`review_gate/`** — designed 2026-10-08 (see `review_gate/README.md`), not built. No longer the fix for `BACKLOG.md`'s FIX NOW item (2026-10-13); when to build it is undecided.
@@ -180,3 +186,4 @@ Dates are when a decision was made; where a later entry supersedes an earlier on
 - **Fixtures** still use the old shape with `requirements` lists; move them to the normalized shape, then recalibrate — on real postings now that all three adapters exist. Since the title check (12-03), the minimum of 5 fit facts rejects some clear fits (GetYourGuide backend SE at 4).
 - **`projects-detail.json`** has no entry for Message Notification Router (user to write).
 - **Domain** for the Cloudflare Tunnel isn't registered yet.
+- **Dedup's company + title key never expires and merges separate same-title openings** (59 of 555 in the 12-09 live run): one application per company + title, ever. Fine for v1; revisit if it drops postings the user wanted. Which copy is kept is sourcing's order, not a location preference.
