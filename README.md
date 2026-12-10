@@ -13,7 +13,7 @@ Kept separate from the manual cover-letter/resume workflow at the repo root (`..
 | [`matching/`](matching/README.md) | Built, in use | Fit-scoring against the profile store |
 | [`tailoring/`](tailoring/README.md) | Built, in use | Generates per-job resume/cover letter and screening-question answers |
 | [`form_automation/`](form_automation/README.md) | Planned | Per-ATS form-filling and submission |
-| [`tracking/`](tracking/README.md) | Planned | State store for what's been applied to |
+| [`tracking/`](tracking/README.md) | Built, no caller yet | Records of applied/excluded postings; dedup after sourcing |
 | [`review_gate/`](review_gate/README.md) | Planned | Checks generated materials for honesty/relevance before submission |
 
 `tailoring/` splits further into `llm/`, `prompts/`, `write/`, and `gaps/` submodules.

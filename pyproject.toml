@@ -28,7 +28,7 @@ dependencies = [
     # tailoring — write/write.py: renders resume.html / cover_letter.html
     "jinja2",
 
-    # tracking — not yet implemented
+    # tracking — standard library only (json, os, datetime)
 
     # review_gate — not yet implemented
 ]

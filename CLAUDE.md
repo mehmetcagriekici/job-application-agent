@@ -1,6 +1,6 @@
 # Job-application automation project
 
-- We are designing and building an automated AI agent to apply to jobs for the user, inside this folder (`agent/`). `sourcing/` (Greenhouse, Ashby, Lever), `matching/` and `tailoring/` have working code; the rest is design (see Status).
+- We are designing and building an automated AI agent to apply to jobs for the user, inside this folder (`agent/`). `sourcing/` (Greenhouse, Ashby, Lever), `matching/`, `tailoring/` and `tracking/` have working code; the rest is design (see Status).
 - **No code.** Do not write, scaffold, or edit any code for this project unless the user explicitly asks for code to be written. Default mode is discussion/design only.
 - Act as a rubber duck: help the user think through the design out loud, ask clarifying questions, poke at assumptions and edge cases — don't jump to solutions or implementation.
 - This constraint applies specifically to the agent-building project itself, not to the existing cover-letter/resume workflow at the repo root, which continues as-is and is governed by the root `CLAUDE.md`.
