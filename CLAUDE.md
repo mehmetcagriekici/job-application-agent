@@ -27,7 +27,7 @@
 ## Status
 
 - **Built, in use (code, committed):** `source_of_truth/` (data), `sourcing/` (Greenhouse, Ashby, Lever — every v1 ATS), `matching/`, `tailoring/`. Tests in `tests/` (pytest: gap rules, `fit_facts()`) are the user's to write.
-- **In progress:** `tracking/` (types, `read()` and dedup built; `write/` not started).
+- **Built, no caller yet:** `tracking/` (types, `read()`, dedup, `write/`; tested with made-up data, wired in when the runner is built).
 - **Design only (README, no code):** `form_automation/`, `review_gate/`, and the runner that ties the pipeline together (ranking, cap, stopping on infrastructure failures, re-check before submit).
 
 ## Decision log
@@ -178,6 +178,12 @@ Dates are when a decision was made; where a later entry supersedes an earlier on
 - **Option A chosen** (the user): kept postings add their keys to the sets, so a job seen again in the same run is dropped. Rejected: leaving within-run duplicates to the runner (each copy would cost matching and ~1 h of generation).
 - `normalize_string` = casefold + collapse whitespace. Rejected: NFKD + ASCII-ignore (the user's first version) — it deletes characters without an ASCII base, so Turkish `ı` vanished and Japanese/Cyrillic titles became `""`, colliding with each other.
 - Live Greenhouse run: 555 → 420 kept with no records; a hand-written record (fake id, title upper-cased and padded) caught its posting by title. 59 of the within-run drops were same-title openings with different requisition keys — the company + title check merges them by design; kept for v1.
+
+**2026-12-09/10 — tracking write/ built**
+- Two functions, `write_applied(post)` and `write_excluded(post, reason)` (the user's choice), building the record themselves: `kind` derived from `reason`, `date` = now in UTC. Rejected: one `write(record)` trusting its caller; a separate `kind`/`applied` argument (could disagree with `reason` — two intermediate versions had one). Caught in review: `date` taken from the posting's `posted_at` (would have passed every check silently).
+- Never overwrite (the user's call): an existing record raises `FileExistsError`. Temporary file in `records/`, then `os.replace` (the user's call) — a half-written record would stop every later run. `.tmp` suffix so `read()` never globs a leftover.
+- JSON via `json.dumps(default=to_json)` (the user's suggestion) over converting fields by hand. Rejected: `class ExclusionReason(str, Enum)` (would make the Enum equal its string, hiding the mix-up `read()` once had).
+- Built module by module (the user): `write/` written before the runner and tested with made-up data; to be tested again once the runner calls it. `write_file`'s saving part written by Claude at the user's request.
 
 ## Open questions
 

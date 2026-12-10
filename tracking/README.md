@@ -20,7 +20,7 @@ State store logging what was applied to, when, status, and the generated materia
 
 **Generated-artifact lifecycle:** `tailoring/`'s per-application resume/cover-letter files land on disk, then get deleted once that application's process concludes — create, use (attach/submit), delete, so working files don't accumulate. Only safe because `tracking/` persists the full text first. "Concludes" means sent (via the Application API), rejected (by the user — the Controller never rejects, it only routes to review), or answered (a one-page overflow also emails the user directly — the file is kept until the user replies).
 
-**Records (in progress):** one JSON file per posting in `records/` (git-ignored — it holds the companies applied to and, later, the generated text), named `filename_stem(id)`. Fields: `id`, `company`, `title`, `requisition_key`, `kind` (`"applied"` | `"excluded"`), `reason` (an `ExclusionReason`, `None` exactly when applied), `date` (when the record was written, timezone-aware, stored as ISO text). Types in `custom_types/`.
+**Records:** one JSON file per posting in `records/` (git-ignored — it holds the companies applied to and, later, the generated text), named `filename_stem(id)`. Fields: `id`, `company`, `title`, `requisition_key`, `kind` (`"applied"` | `"excluded"`), `reason` (an `ExclusionReason`, `None` exactly when applied), `date` (when the record was written, timezone-aware, stored as ISO text). Types in `custom_types/`.
 
 **Reading:** `read()` returns every record as a `Record`. A malformed record raises `ValueError` naming the file and field — never skipped: records are the pipeline's own state, and skipping one would silently forget an application or a rejection. Comparison keys (lowercase + trim) are built by dedup, not by `read()`, so records keep their original text.
 
@@ -28,4 +28,12 @@ State store logging what was applied to, when, status, and the generated materia
 
 Because the company + title check counts a role once per company, it also merges separate openings that share a title: in a live Greenhouse run (2026-12-09), 135 of 555 postings were dropped within the run — 42 the same job in another location (same requisition key), 59 same-title openings with *different* keys (GitLab "Intermediate Backend Engineer" in four countries). Kept as intended for v1: one application per company + title.
 
-Built: types, `read()`, dedup. Still to do: `write/`.
+**Writing:** `write_applied(post)` and `write_excluded(post, reason)` in `write/` — two functions rather than one taking a ready-made record, so no caller can produce a record `read()` would reject. Both build the `Record` in `create_record()`: `kind` is derived from `reason` (`None` → `"applied"`), so the two can't disagree; `date` is `datetime.now(timezone.utc)` — when the record is written, never the posting's `posted_at`; a posting with `id`, `company` or `title` `None` raises `ValueError`. Both return the record, typed the same as one from `read()`. Saving is `helpers.write_file(path, record)`:
+- JSON via `json.dumps(..., default=to_json)` — `datetime` → `isoformat()`, `ExclusionReason` → `.value`, anything else raises `TypeError`; `indent=2`, `ensure_ascii=False` (titles kept readable, "Yazılım" not `\u0131`).
+- Creates `records/` if missing (git keeps no empty folder).
+- **Never overwrites:** an existing `{filename_stem(id)}.json` raises `FileExistsError` — dedup and the re-check before submit should make it impossible, so it means a duplicate got through.
+- Written to `{name}.json.tmp` in `records/` itself, then `os.replace`d onto the final name: the rename is atomic on one filesystem, so a crash leaves the whole file or none — never half a JSON file that `read()` would reject on every later run. The `.tmp` suffix keeps a leftover out of `read()`'s `*.json` glob. Check-then-rename is safe because the service is one process and `write_file` has no `await` between the two; revisit if it ever becomes async.
+
+`filename_stem` is imported from `tailoring/generate.py` (the same function names tailoring's PDFs), which adds ~2 s to the import — harmless in the long-running service; move it to a shared module if it ever matters.
+
+Built: types, `read()`, dedup, `write/` — tested with made-up data only (write → `read()` round trip, duplicate write, missing title, no `.tmp` left). No caller yet: the runner, when built, calls dedup after sourcing and `write_*` when a posting is submitted or excluded; the generated text joins the record then.
