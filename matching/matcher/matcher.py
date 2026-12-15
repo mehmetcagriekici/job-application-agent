@@ -6,12 +6,13 @@ from matching.constants.constants import (
     NON_FIT_FACT_IDS,
     NON_FIT_FACT_PREFIXES,
 )
-from matching.custom_types.custom_types import TitlePreferences
+from matching.custom_types.custom_types import MatchResult, TitlePreferences
 from matching.document_builder.document_builder import (
     build_source_of_truth_documents,
     job_posting_to_query,
 )
 from matching.hybrid_search.hybrid_search import HybridSearch
+from sourcing.custom_types.posting import Posting
 
 
 # Whether a fact counts as evidence of fit. Not fit: gap and screening-answer
@@ -55,13 +56,17 @@ def title_matches(title: str, title_preferences: TitlePreferences) -> bool:
 # no caching layer, by design (see matching/README.md) — everything is rebuilt
 # fresh on every call.
 def evaluate_posting(
-    job_posting: dict,
+    job_posting: Posting,
     source_of_truth_dir: str,
     threshold: float = MATCH_RRF_THRESHOLD,
     min_facts: int = MATCH_MIN_FACTS,
-) -> dict:
+) -> MatchResult:
     documents, title_preferences = build_source_of_truth_documents(source_of_truth_dir)
-    if title_preferences is not None and not title_matches(job_posting['title'], title_preferences):
+    title = job_posting['title']
+    # never None after sourcing's normalize (it skips postings missing a title)
+    if title is None:
+        raise ValueError(f"post {job_posting['id']} reached matching without a title")
+    if title_preferences is not None and not title_matches(title, title_preferences):
         return {
                 "passed": False,
                 "matching_fact_count": 0,

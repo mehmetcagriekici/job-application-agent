@@ -8,6 +8,7 @@ from playwright.async_api import Error as PlaywrightError
 from pypdf.errors import PyPdfError
 
 from matching.matcher.matcher import is_fit_fact
+from sourcing.custom_types.posting import Posting
 from tailoring.gaps.gaps import GapDecision, decide_gaps
 from tailoring.llm.client import (
     OllamaError,
@@ -147,7 +148,7 @@ def _discard_rendered(result: GenerateResult) -> GenerateResult:
 
 async def generate(
     facts: list[dict],
-    job_posting: dict,
+    job_posting: Posting,
     profile: dict,
     questions: list[dict],
     known_gaps: list[dict],

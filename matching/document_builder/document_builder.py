@@ -3,6 +3,7 @@ import logging
 import os
 
 from matching.custom_types.custom_types import Document, TitlePreferences
+from sourcing.custom_types.posting import Posting
 
 logger = logging.getLogger(__name__)
 
@@ -170,15 +171,19 @@ POSTING_CONTENT_FIELDS = (
 )
 
 
-def posting_content(job_posting: dict) -> dict:
-    return {
-        field: job_posting[field]
-        for field in POSTING_CONTENT_FIELDS
-        if job_posting.get(field) not in (None, "", [])
-    }
+# .get(), not [field]: field is a runtime string, which Pyright can't check
+# against Posting's keys -- and "requirements"/"nice_to_have" aren't Posting
+# keys (dropped 2026-10-06); only the old-shape fixtures still carry them
+def posting_content(job_posting: Posting) -> dict:
+    content = {}
+    for field in POSTING_CONTENT_FIELDS:
+        value = job_posting.get(field)
+        if value not in (None, "", []):
+            content[field] = value
+    return content
 
 
 # the query string is the posting's content fields serialized as JSON — no
 # per-ATS flattening logic needed, since sourcing normalizes every ATS
-def job_posting_to_query(job_posting: dict) -> str:
+def job_posting_to_query(job_posting: Posting) -> str:
     return _dumps(posting_content(job_posting))

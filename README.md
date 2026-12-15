@@ -15,6 +15,7 @@ Kept separate from the manual cover-letter/resume workflow at the repo root (`..
 | [`form_automation/`](form_automation/README.md) | Planned | Per-ATS form-filling and submission |
 | [`tracking/`](tracking/README.md) | Built, no caller yet | Records of applied/excluded postings; dedup after sourcing |
 | [`review_gate/`](review_gate/README.md) | Planned | Checks generated materials for honesty/relevance before submission |
+| [`runner/`](runner/README.md) | In progress | The run loop: source → dedup → match → rank → generate (no submission yet) |
 
 `tailoring/` splits further into `llm/`, `prompts/`, `write/`, and `gaps/` submodules.
 

@@ -2,6 +2,7 @@ import re
 from dataclasses import dataclass, field
 
 from matching.document_builder.document_builder import posting_content
+from sourcing.custom_types.posting import Posting
 
 # Which known gaps a cover letter raises is decided here, in plain code,
 # before the LLM runs -- a gap is raised only if the posting asks for the
@@ -51,7 +52,7 @@ def _normalize(text: str) -> str:
 # every string in the posting's content fields (posting_content -- never ids,
 # urls, or the stored raw ATS response), flattened; `without` drops fields a
 # rule must not read
-def _posting_text(job_posting: dict, without: tuple[str, ...] = ()) -> str:
+def _posting_text(job_posting: Posting, without: tuple[str, ...] = ()) -> str:
     content = {k: v for k, v in posting_content(job_posting).items() if k not in without}
     return _normalize(_flatten(content))
 
@@ -66,7 +67,7 @@ def _posting_text(job_posting: dict, without: tuple[str, ...] = ()) -> str:
 # requirements list is always quotable as a requirement; a description line
 # only when it reads like one (see _QUOTABLE). The title is read too:
 # "Backend Engineer (5+ years)" puts the requirement there.
-def _candidate_lines(job_posting: dict) -> list[tuple[str, bool]]:
+def _candidate_lines(job_posting: Posting) -> list[tuple[str, bool]]:
     lines = []
     for key in ("requirements", "nice_to_have"):
         lines += [(line, True) for line in job_posting.get(key) or [] if isinstance(line, str)]
@@ -136,7 +137,7 @@ _QUOTABLE = re.compile(
 )
 
 
-def _no_professional_experience(job_posting: dict, text: str) -> tuple[bool, str, list[str]]:
+def _no_professional_experience(job_posting: Posting, text: str) -> tuple[bool, str, list[str]]:
     years_lines = [
         (line, listed)
         for line, listed in _candidate_lines(job_posting)
@@ -166,7 +167,7 @@ _DEGREE = re.compile(
 )
 
 
-def _in_progress_degree(job_posting: dict, text: str) -> tuple[bool, str, list[str]]:
+def _in_progress_degree(job_posting: Posting, text: str) -> tuple[bool, str, list[str]]:
     # location excluded: a degree requirement never appears there, but US state
     # codes do ("Boston, MA or Remote" read as a degree before)
     word = _first_match(_DEGREE, _posting_text(job_posting, without=("location",)))
@@ -178,7 +179,7 @@ def _in_progress_degree(job_posting: dict, text: str) -> tuple[bool, str, list[s
 _GPA = re.compile(r"\bgpa\b|\bgrade point average\b", re.I)
 
 
-def _gpa(job_posting: dict, text: str) -> tuple[bool, str, list[str]]:
+def _gpa(job_posting: Posting, text: str) -> tuple[bool, str, list[str]]:
     word = _first_match(_GPA, text)
     if word:
         return True, f"posting asks for {word!r}", []
@@ -253,11 +254,11 @@ _WORKPLACE_MODES = {
 
 # the structured work mode (the normalized posting's workplace_type, real for
 # Lever/Ashby) -- None means only location text is available
-def _workplace_mode(job_posting: dict) -> str | None:
+def _workplace_mode(job_posting: Posting) -> str | None:
     return _WORKPLACE_MODES.get(str(job_posting.get("workplace_type") or "").strip().lower())
 
 
-def _visa_sponsorship_needed(job_posting: dict, text: str) -> tuple[bool, str, list[str]]:
+def _visa_sponsorship_needed(job_posting: Posting, text: str) -> tuple[bool, str, list[str]]:
     # location text and the structured work mode are read separately -- joined
     # into one string, a second "remote" after "Remote" was once mistaken for a
     # region qualifier
@@ -334,7 +335,7 @@ _RULES = {
 }
 
 
-def decide_gaps(job_posting: dict, known_gaps: list[dict]) -> list[GapDecision]:
+def decide_gaps(job_posting: Posting, known_gaps: list[dict]) -> list[GapDecision]:
     text = _posting_text(job_posting)
     decisions = []
     for gap in known_gaps:

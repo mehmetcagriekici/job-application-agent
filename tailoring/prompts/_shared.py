@@ -1,6 +1,7 @@
 import json
 
 from matching.document_builder.document_builder import posting_content
+from sourcing.custom_types.posting import Posting
 
 
 def format_facts(facts: list[dict]) -> str:
@@ -15,7 +16,7 @@ def format_facts(facts: list[dict]) -> str:
 # Only the posting's content fields (posting_content) -- not ids, urls, or the
 # stored raw ATS response, which would roughly double the posting's share of
 # the context window.
-def format_posting(job_posting: dict) -> str:
+def format_posting(job_posting: Posting) -> str:
     return (
         json.dumps(posting_content(job_posting), ensure_ascii=False)
         .replace("<", "\\u003c")

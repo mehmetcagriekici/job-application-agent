@@ -1,5 +1,7 @@
 import json
 
+from sourcing.custom_types.posting import Posting
+
 from ._shared import escape_untrusted, format_facts, format_posting
 
 
@@ -13,7 +15,7 @@ def _format_question(question: dict) -> str:
     return line
 
 
-def build_application_prompt(facts: list[dict], job_posting: dict, questions: list[dict]) -> str:
+def build_application_prompt(facts: list[dict], job_posting: Posting, questions: list[dict]) -> str:
     questions_block = "\n".join(_format_question(q) for q in questions)
     # built from the real field_ids, so there are no placeholder keys in the
     # prompt for the model to copy (the 2026-08-05 run returned "field_id_1")

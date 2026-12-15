@@ -1,3 +1,4 @@
+from sourcing.custom_types.posting import Posting
 from tailoring.gaps.gaps import GapDecision
 from tailoring.write.write import opening_sentence
 
@@ -35,7 +36,7 @@ COVER_LETTER_SCHEMA_NO_STACK_GAP = """{
 # TypeScript) could be copied into a letter for a posting about another
 # stack. Passed independently of the hybrid_search facts (option (b),
 # ../../CLAUDE.md).
-def build_cover_letter_prompt(facts: list[dict], job_posting: dict, gaps: list[GapDecision]) -> str:
+def build_cover_letter_prompt(facts: list[dict], job_posting: Posting, gaps: list[GapDecision]) -> str:
     opening = opening_sentence(job_posting.get("title"), job_posting.get("company"))
     stack_gaps = [g for g in gaps if g.requirements]
 

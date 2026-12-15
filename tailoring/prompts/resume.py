@@ -1,3 +1,5 @@
+from sourcing.custom_types.posting import Posting
+
 from ._shared import escape_untrusted, format_facts, format_posting
 
 RESUME_SCHEMA = """{
@@ -31,7 +33,7 @@ RESUME_SCHEMA = """{
 # resume summary starts from it instead of being written from scratch -- left
 # to write a "professional summary" from a few facts, the model reached for the
 # genre's default opener ("Experienced backend engineer...").
-def build_resume_prompt(facts: list[dict], job_posting: dict, candidate_summary: str) -> str:
+def build_resume_prompt(facts: list[dict], job_posting: Posting, candidate_summary: str) -> str:
     return f"""Write the content for a one-page resume tailored to the job posting below, using only the facts given below it.
 
 <job_posting>

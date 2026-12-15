@@ -8,9 +8,11 @@ Where the code currently gives the wrong answer, the case is marked xfail
 
 import json
 from pathlib import Path
+from typing import cast
 
 import pytest
 
+from sourcing.custom_types.posting import Posting
 from tailoring.gaps.gaps import decide_gaps
 
 KNOWN_GAPS = json.loads(
@@ -24,8 +26,10 @@ DEGREE = "in_progress_degree"
 EXPERIENCE = "no_professional_experience"
 
 
+# The cases are partial postings (only the fields a rule reads), not full
+# Posting dicts -- cast, since the gap rules only read them with .get()
 def _decision(posting: dict, gap: str):
-    return {d.gap: d for d in decide_gaps(posting, KNOWN_GAPS)}[gap]
+    return {d.gap: d for d in decide_gaps(cast(Posting, posting), KNOWN_GAPS)}[gap]
 
 
 def _xfail(reason: str):

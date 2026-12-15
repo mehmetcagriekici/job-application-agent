@@ -23,12 +23,14 @@
 | Application/exclusion records, dedup, file lifecycle | `tracking/README.md` |
 | Application Controller, review email, approve/reject links | `review_gate/README.md` |
 | Form filling and submission | `form_automation/README.md` |
+| The run loop's code: `run()`'s parameters, dry run, generation outcomes | `runner/README.md` |
 
 ## Status
 
-- **Built, in use (code, committed):** `source_of_truth/` (data), `sourcing/` (Greenhouse, Ashby, Lever — every v1 ATS), `matching/`, `tailoring/`. Tests in `tests/` (pytest: gap rules, `fit_facts()`) are the user's to write.
+- **Built, in use (code, committed):** `source_of_truth/` (data), `sourcing/` (Greenhouse, Ashby, Lever — every v1 ATS), `matching/`, `tailoring/`. Tests in `tests/` (pytest: gap rules, `fit_facts()`) — the user doesn't write tests; Claude writes and maintains them when asked.
 - **Built, no caller yet:** `tracking/` (types, `read()`, dedup, `write/`; tested with made-up data, wired in when the runner is built).
-- **Design only (README, no code):** `form_automation/`, `review_gate/`, and the runner that ties the pipeline together (ranking, cap, stopping on infrastructure failures, re-check before submit).
+- **In progress:** `runner/` — source → dedup → match → rank → generate, with `generate_limit`/`run_duration`; outcome handling, report, re-check and submission not built.
+- **Design only (README, no code):** `form_automation/`, `review_gate/`.
 
 ## Decision log
 
@@ -184,6 +186,13 @@ Dates are when a decision was made; where a later entry supersedes an earlier on
 - Never overwrite (the user's call): an existing record raises `FileExistsError`. Temporary file in `records/`, then `os.replace` (the user's call) — a half-written record would stop every later run. `.tmp` suffix so `read()` never globs a leftover.
 - JSON via `json.dumps(default=to_json)` (the user's suggestion) over converting fields by hand. Rejected: `class ExclusionReason(str, Enum)` (would make the Enum equal its string, hiding the mix-up `read()` once had).
 - Built module by module (the user): `write/` written before the runner and tested with made-up data; to be tested again once the runner calls it. `write_file`'s saving part written by Claude at the user's request.
+
+**2026-12-15 — runner started; `Posting` typed through the pipeline**
+- `runner/` as its own top-level module in the Python service (proposed by Claude, accepted) — the only module importing all the others. Rejected: a single `run.py` (will grow); inside an existing module (would make it depend on everything).
+- matching and tailoring take sourcing's `Posting` instead of `dict` (the user's choice over `Mapping[str, Any]`, which accepts anything and checks nothing). Surfaced a missing `None` guard on `title` in `evaluate_posting` (raises, like dedup). `posting_content` reads fields with `.get()` — its field list still names `requirements`/`nice_to_have` for the old-shape fixtures. The gap tests' partial postings go through `cast(Posting, ...)`. New `MatchResult` `TypedDict` for `evaluate_posting`'s return (asked by the user) — immediately caught a runner bug unpacking results without their postings.
+- **The user doesn't write tests** — supersedes the long-standing note that `tests/` were the user's to write; Claude writes and maintains them when asked, and keeps typing across `agent/` (tests included) up to date after any type change.
+- Dry runs: a separate `generate_limit`, counting every `generate()` attempt whatever its outcome (rejected: counting generated applications against `application_cap`; `run_duration` alone). `dry_run: bool` is its own parameter (the user's choice over deriving it from "no submitter yet"). A dry run writes no records — content failures are reported as "would exclude", like skips (rejected: writing exclusions as usual — a prompt bug during development would permanently exclude the best postings).
+- Review fixes in the user's runner: `generate()` not awaited (would have generated nothing, silently), `known_gaps` passed as the whole file's dict, `SOURCE_OF_TRUTH_DIR` one level off twice, `"./output"` relative to the working directory, no `id` tie-breaker. Limits, the duration check and the tie-breaker written by Claude at the user's request; checked with fake postings (ranking d, c, a; limit 3 stopped the loop).
 
 ## Open questions
 
