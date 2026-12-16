@@ -60,7 +60,7 @@ Runs on a local k8s distro (k3s/minikube-style) on the user's own machine. The G
 From the repository root (the single import root — every module imports as `matching.x` / `tailoring.x`):
 
 ```sh
-python -m venv venv && . venv/bin/activate
+python -m venv .venv && . .venv/bin/activate
 pip install -r requirements.txt           # pinned; declares PyTorch's CPU-only index itself
 pip install -e . --no-deps                # makes matching/ and tailoring/ importable
 playwright install --with-deps chromium   # tailoring/write renders PDFs via headless Chromium

@@ -20,7 +20,7 @@ Ollama client wrapper — the only place `tailoring/` talks to the local model.
 
 **Prompt-length guard:** Ollama never errors on an oversized prompt — it silently drops the start (that's how a company name once got invented). So before sending, `llm_ollama()` raises `PromptTooLongError` if the prompt might not fit `NUM_CTX - NUM_PREDICT` tokens, estimating conservatively at 3 characters per token (measured on real prompts here: ~5.6). It's checked up front because the reported `prompt_eval_count` can't detect truncation afterwards — Ollama doesn't count prompt tokens reused from its cache. `PromptTooLongError` isn't an `OllamaError`: it's a property of the posting's prompt, and would fail the same way every run.
 
-**Dependency:** `ollama`, declared in `../../pyproject.toml`, installed in `../../venv`, frozen in `../../requirements.txt`.
+**Dependency:** `ollama`, declared in `../../pyproject.toml`, installed in `../../.venv`, frozen in `../../requirements.txt`.
 
 Named `client.py`, not `ollama.py` — the latter would shadow the `ollama` pip package for any absolute import inside this file.
 

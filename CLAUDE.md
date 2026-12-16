@@ -5,6 +5,7 @@
 - Act as a rubber duck: help the user think through the design out loud, ask clarifying questions, poke at assumptions and edge cases — don't jump to solutions or implementation.
 - This constraint applies to this project only, not to the user's manual cover-letter/resume workflow, which lives in a separate repository with its own conventions.
 - **Personal data never enters this repository.** The real profile lives in a git-ignored `source_of_truth/`; the committed `source_of_truth.example/` is a fictional candidate. Generated PDFs (`runner/output/`) and tracking records (`tracking/records/`) are git-ignored too.
+- **Working with the user:** when they ask *how* something works, explain — don't write code. "Commit and push" means straight to `main`, never a branch. After any type or signature change, fix the knock-on Pyright errors across the whole project, `tests/` included. READMEs, JSON, manifests and code polish are Claude's to keep current; design decisions are the user's.
 - For the design-only folders, a folder existing doesn't mean any implementation exists — check with the user before writing implementation code into any of them (and per the no-code rule above, into the built ones too).
 
 ## How the docs are organized
@@ -207,9 +208,17 @@ Dates are when a decision was made; where a later entry supersedes an earlier on
 - `source_of_truth.example/` holds a fictional candidate in the same format (written by Claude). The code picks the profile folder from `SOURCE_OF_TRUTH_DIR`, else `source_of_truth/` if present, else the example; tests always use the example, so they behave the same on every machine.
 - v1 runs as **one Docker container** for hours (the user) — supersedes local k8s (2026-07-20) for v1. One runner process covering **every ATS, ranked together** (the user's choice over one ATS per run), Ollama on the host. Several parallel instances rejected for v1: one CPU model serializes generation anyway, and tracking assumes a single writing process. Go deferred until `form_automation/` needs a bridge to TypeScript.
 
+**2026-12-16 — first live dry run (sourcing → generation)**
+- `python -m runner greenhouse --limit 1`, 82.5 min, exit 0: no `FETCH_FAILED`; skips logged 1,047 `STALE`, 83 `DUPLICATE_TITLE`, 18 `DUPLICATE_REQUISITION`; 31 postings got a full search; top-ranked GitLab "Senior Backend Engineer, GitLab Orbit" (Remote, UK); resume 49 min, letter 31 min, both one page; 0 tracking records (dry run). Every module ran together on real data for the first time.
+- Code-written parts correct: opening sentence, experience gap, visa gap (the "Remote, United Kingdom" location raises it, per the fourth review's region rule).
+- **The generator invented technologies again** (logged in `BACKLOG.md`): the resume's skills list Rust, Ruby, ClickHouse and NATS JetStream — in no fact — and the letter claims BlightSanest is being extended to Rust. The posting is Rust-first. `review_gate/`'s name check (designed 2026-10-08) would have flagged all four: the first real evidence for building it.
+- Prompt-budget trimming dropped four facts for this posting (MRI Read, Reargs, Health-records RAG API, the Boot.dev certification) — GitLab postings are long.
+- Noise seen in the log: the missing `projects-detail.json` entry warns once per posting, and the embedding model checks Hugging Face online every run (`HF_HUB_OFFLINE=1` once cached — needed for the Docker image anyway).
+
 ## Open questions
 
-- **`review_gate/`** — designed 2026-10-08 (see `review_gate/README.md`), not built. No longer the fix for `BACKLOG.md`'s FIX NOW item (2026-10-13); when to build it is undecided.
+- **`review_gate/`** — designed 2026-10-08 (see `review_gate/README.md`), not built. No longer the fix for `BACKLOG.md`'s FIX NOW item (2026-10-13). The 12-16 dry run's invented technologies are what its name check catches; Claude proposed building it next, not yet decided by the user.
+- **Next steps proposed (12-16), in order:** a log line for successful generations; sourcing every ATS in one run, ranked together; `review_gate/`; the Dockerfile (Ollama on the host, `source_of_truth/`, `tracking/records/`, `runner/output/` mounted); `form_automation/` last.
 - **Form-answers call** has never run at 14B; first real exercise when `form_automation/` supplies questions.
 - **Fixtures** still use the old shape with `requirements` lists; move them to the normalized shape, then recalibrate — on real postings now that all three adapters exist. Since the title check (12-03), the minimum of 5 fit facts rejects some clear fits (GetYourGuide backend SE at 4).
 - **`projects-detail.json`** has no entry for Message Notification Router (user to write).

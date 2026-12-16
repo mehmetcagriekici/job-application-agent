@@ -1,4 +1,4 @@
-# Full pinned freeze of the shared agent/venv (the whole Python service:
+# Full pinned freeze of the shared .venv (the whole Python service:
 # sourcing, matching, tailoring, tracking, review_gate), for exact
 # reproducibility (e.g. the planned Docker build). Direct dependencies,
 # grouped by which module needs them, are declared in pyproject.toml —
@@ -15,12 +15,11 @@
 # their own deps.
 #
 # pytest/pytest-playwright/pytest-base-url are present because they're
-# installed in venv (test-writing is the user's own domain, not something
-# this freeze curates around) — not a pyproject.toml dependency yet.
+# installed in .venv for tests/ (run with pytest) — not a pyproject.toml dependency yet.
 #
 # torch is a CPU-only build (+cpu), which only exists on PyTorch's own index —
 # hence the --extra-index-url below (pip reads options from this file). The
-# cuda-* packages that were in the venv (nothing depends on them: no GPU, CPU
+# cuda-* packages that were in .venv (nothing depends on them: no GPU, CPU
 # torch) are left out, so a fresh install doesn't pull gigabytes of CUDA.
 
 --extra-index-url https://download.pytorch.org/whl/cpu

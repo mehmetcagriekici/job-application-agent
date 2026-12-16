@@ -37,9 +37,9 @@ dependencies = [
 requires = ["setuptools>=68"]
 build-backend = "setuptools.build_meta"
 
-# agent/ is the single import root: every module imports as matching.x /
-# tailoring.x. Listed explicitly because agent/ also holds non-package folders
-# (source_of_truth/, sourcing/, venv/, ...) that setuptools' flat-layout
+# The repository root is the single import root: every module imports as
+# matching.x / tailoring.x. Listed explicitly because the root also holds
+# non-package folders (source_of_truth/, tests/, .venv/, ...) that setuptools' flat-layout
 # auto-discovery would otherwise refuse to guess around.
 [tool.setuptools.packages.find]
 include = ["matching*", "tailoring*", "sourcing*", "tracking*", "runner*"]
@@ -52,7 +52,7 @@ include = ["matching*", "tailoring*", "sourcing*", "tracking*", "runner*"]
 [tool.ruff]
 line-length = 100
 target-version = "py311"
-extend-exclude = ["venv"]
+extend-exclude = [".venv"]
 
 [tool.ruff.lint]
 # pyflakes, pycodestyle errors/warnings, import sorting

@@ -53,7 +53,7 @@ Adapted from an older RAG project, stripped of parts specific to that project (S
 
 ## Reproducibility
 
-`../requirements.txt` (pinned freeze) and `../pyproject.toml` (direct deps, grouped by module — matching's are `numpy`, `nltk`, `sentence-transformers`, `pydantic`) live at `agent/`, shared across the whole Python service. The venv lives at `../venv`, gitignored. `torch` installs as a `+cpu` build from PyTorch's own index, which `requirements.txt` declares itself (`--extra-index-url`).
+`../requirements.txt` (pinned freeze) and `../pyproject.toml` (direct deps, grouped by module — matching's are `numpy`, `nltk`, `sentence-transformers`, `pydantic`) live at the repository root, shared across the whole Python service. The venv lives at `../.venv`, gitignored. `torch` installs as a `+cpu` build from PyTorch's own index, which `requirements.txt` declares itself (`--extra-index-url`).
 
 ## Calibration fixtures
 
