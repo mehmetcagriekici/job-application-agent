@@ -1,0 +1,60 @@
+{
+  "preferences": {
+    "roles": {
+      "primary": [
+        "backend developer"
+      ],
+      "also_acceptable": [
+        "fullstack developer",
+        "platform engineer"
+      ]
+    },
+    "work_mode": "remote preferred",
+    "regions_open_to": [
+      "Europe",
+      "Turkey"
+    ],
+    "tech_stack_priority": {
+      "preferred": [
+        "Go",
+        "Python"
+      ],
+      "acceptable": [
+        "TypeScript"
+      ]
+    },
+    "hard_deal_breakers": []
+  },
+  "title_preferences": {
+    "include": [
+      "software engineer",
+      "software developer",
+      "developer",
+      "backend",
+      "back-end",
+      "back end",
+      "fullstack",
+      "full-stack",
+      "full stack",
+      "machine learning engineer",
+      "ml engineer",
+      "ai engineer",
+      "platform engineer",
+      "data engineer",
+      "devops engineer",
+      "site reliability engineer",
+      "sre",
+      "infrastructure engineer",
+      "staff engineer"
+    ],
+    "exclude": [
+      "manager",
+      "director",
+      "head of",
+      "vp",
+      "vice president",
+      "recruiter"
+    ]
+  },
+  "note": "Fictional example candidate. Visa and work authorization live in profile.json's job_preferences."
+}

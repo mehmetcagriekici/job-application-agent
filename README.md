@@ -2,7 +2,7 @@
 
 Job-application automation project — an AI agent that applies to jobs on the user's behalf. Design-first: implementation code is written only where explicitly requested (see [`CLAUDE.md`](CLAUDE.md)).
 
-Kept separate from the manual cover-letter/resume workflow at the repo root (`../cover.tex`, `../resume.pdf`, `../applications.md`), which this project doesn't touch.
+Runs on a candidate profile in `source_of_truth/` (git-ignored). The repository ships `source_of_truth.example/`, a fictional candidate in the same format, so everything can be read, tested and run without real personal data — see its README.
 
 ## Modules
 
@@ -13,7 +13,7 @@ Kept separate from the manual cover-letter/resume workflow at the repo root (`..
 | [`matching/`](matching/README.md) | Built, in use | Fit-scoring against the profile store |
 | [`tailoring/`](tailoring/README.md) | Built, in use | Generates per-job resume/cover letter and screening-question answers |
 | [`form_automation/`](form_automation/README.md) | Planned | Per-ATS form-filling and submission |
-| [`tracking/`](tracking/README.md) | Built, no caller yet | Records of applied/excluded postings; dedup after sourcing |
+| [`tracking/`](tracking/README.md) | Built | Records of applied/excluded postings; dedup after sourcing |
 | [`review_gate/`](review_gate/README.md) | Planned | Checks generated materials for honesty/relevance before submission |
 | [`runner/`](runner/README.md) | In progress | The run loop: source → dedup → match → rank → generate (no submission yet) |
 
@@ -57,7 +57,7 @@ Runs on a local k8s distro (k3s/minikube-style) on the user's own machine. The G
 
 ## Python service setup
 
-From `agent/` (the single import root — every module imports as `matching.x` / `tailoring.x`):
+From the repository root (the single import root — every module imports as `matching.x` / `tailoring.x`):
 
 ```sh
 python -m venv venv && . venv/bin/activate

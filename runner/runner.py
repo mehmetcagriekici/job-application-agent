@@ -1,17 +1,30 @@
 import json
+import logging
+import os
 import time
 from pathlib import Path
 
 from matching.custom_types.custom_types import MatchResult
 from matching.matcher.matcher import evaluate_posting
+from runner.custom_types.custom_types import GenerationSkip, InfrastructureError
 from sourcing.custom_types.posting import Posting
 from sourcing.source import source
-from tailoring.generate import generate
+from tailoring.generate import GenerateResult, generate
+from tailoring.write.write import CONTENT_FAILURES, INFRASTRUCTURE_FAILURES, WriteError
+from tracking.custom_types.custom_types import ExclusionReason
 from tracking.dedup.dedup import dedup
 from tracking.read.read import read as tr_read
+from tracking.write.write import write_excluded
 
-SOURCE_OF_TRUTH_DIR = Path(__file__).parent.parent / "source_of_truth"
+AGENT_DIR = Path(__file__).parent.parent
+SOURCE_OF_TRUTH_DIR = Path(
+    os.environ.get("SOURCE_OF_TRUTH_DIR")
+    or next(d for d in (AGENT_DIR / "source_of_truth", AGENT_DIR / "source_of_truth.example")
+            if d.exists())
+)
 OUTPUT_DIR = Path(__file__).parent / "output"
+
+logger = logging.getLogger(__name__)
 
 
 def load_json(file: str):
@@ -20,6 +33,18 @@ def load_json(file: str):
         if not content.strip():
             return None
         return json.loads(content)
+
+
+def failed_step(result: GenerateResult) -> tuple[str, WriteError] | None:
+    steps = (
+        ("resume", result.resume),
+        ("cover letter", result.cover_letter),
+        ("application", result.application),
+    )
+    for label, step in steps:
+        if step is not None and step.error is not None:
+            return label, step.error
+    return None
 
 
 async def run(
@@ -52,17 +77,35 @@ async def run(
              ),
             reverse=True)
     attempts = 0
-    for post, result in passing_posts_and_results:
-        if attempts >= generate_limit:
-            break
-        if time.monotonic() - started >= run_duration:
-            break
-        attempts += 1
-        generate_result = await generate(
-                result["matching_facts"],
-                post,
-                profile,
-                [],
-                known_gaps["known_gaps"],
-                str(OUTPUT_DIR)
-                )
+    generation_skips: list[GenerationSkip] = []
+    try:
+        for post, result in passing_posts_and_results:
+            if attempts >= generate_limit:
+                break
+            if time.monotonic() - started >= run_duration:
+                break
+            attempts += 1
+            generate_result = await generate(
+                    result["matching_facts"],
+                    post,
+                    profile,
+                    [],
+                    known_gaps["known_gaps"],
+                    str(OUTPUT_DIR)
+                    )
+            failure = failed_step(generate_result)
+            if failure is not None:
+                label, error = failure
+                if not dry_run and error in CONTENT_FAILURES:
+                    write_excluded(post, ExclusionReason[error.name])
+                generation_skips.append(GenerationSkip(
+                    what=f"skipping post {post['id']}",
+                    reason=error,
+                    detail=f"{label} failed",
+                    ))
+                if error in INFRASTRUCTURE_FAILURES:
+                    raise InfrastructureError(f"{post['id']}: {label} failed ({error.name})", error)
+                continue
+    finally:
+        for skip in skips + dup_skips + generation_skips:
+            logger.info("%s %s: %s", skip["reason"].name, skip["what"], skip["detail"])

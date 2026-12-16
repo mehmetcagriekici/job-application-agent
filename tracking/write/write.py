@@ -37,4 +37,3 @@ def write_excluded(post: Posting, reason: ExclusionReason) -> Record:
     record = create_record(post, reason)
     write_file(RECORDS, record)
     return record
-

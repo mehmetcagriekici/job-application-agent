@@ -1,0 +1,113 @@
+{
+  "personal": {
+    "name": "Deniz Aydın",
+    "email": "deniz.aydin@example.com",
+    "phone": "+90 555 000 00 00",
+    "location": "Izmir, Turkey",
+    "github": "https://github.com/example-deniz",
+    "linkedin": "https://linkedin.com/in/example-deniz"
+  },
+  "summary": "Self-taught backend developer building APIs and small data pipelines in Go and Python. I like clear interfaces, boring infrastructure and tests that pin down behavior before refactoring.",
+  "skills": {
+    "languages": ["Go", "Python", "TypeScript", "SQL"],
+    "backend": ["REST APIs", "PostgreSQL", "Redis", "RabbitMQ", "FastAPI", "Express"],
+    "ai_ml": ["RAG", "Ollama", "sentence-transformers"],
+    "devops": ["Docker", "GitHub Actions", "Linux"]
+  },
+  "projects": [
+    {
+      "name": "Parcel Tracker API",
+      "status": "complete",
+      "dates": "Jan 2026 – Mar 2026",
+      "stack": ["Go", "PostgreSQL", "Docker", "REST"],
+      "description": "A REST API that tracks parcels through status updates from several mock carriers.",
+      "bullets": [
+        "Designed a status-history table so every parcel update is kept instead of overwritten",
+        "Wrote table-driven tests for the status transitions, 41 cases",
+        "Packaged the API and database with Docker Compose for one-command local setup"
+      ],
+      "repo": "https://github.com/example-deniz/parcel-tracker"
+    },
+    {
+      "name": "Recipe RAG Assistant",
+      "status": "complete",
+      "dates": "Apr 2026 – Jun 2026",
+      "stack": ["Python", "FastAPI", "Ollama", "sentence-transformers", "SQLite"],
+      "description": "A local question-answering service over a personal recipe collection, using retrieval-augmented generation.",
+      "bullets": [
+        "Built hybrid retrieval: BM25 keyword search fused with embedding search",
+        "Ran the language model locally through Ollama, so no data leaves the machine",
+        "Added an evaluation script with 30 hand-written questions to compare retrieval changes"
+      ],
+      "repo": "https://github.com/example-deniz/recipe-rag"
+    },
+    {
+      "name": "Event Ticket Queue",
+      "status": "in progress",
+      "dates": "Jul 2026 – present",
+      "stack": ["Go", "Redis", "RabbitMQ", "Docker"],
+      "description": "A ticket-reservation service that holds seats briefly while a payment completes.",
+      "bullets": [
+        "Used Redis key expiry to release held seats automatically",
+        "Published reservation events to RabbitMQ for a separate notification worker",
+        "Load-tested reservation bursts with a small Go client"
+      ],
+      "repo": "https://github.com/example-deniz/ticket-queue"
+    },
+    {
+      "name": "Habit Dashboard",
+      "status": "complete",
+      "dates": "Oct 2025 – Dec 2025",
+      "stack": ["TypeScript", "Node.js", "Express", "PostgreSQL"],
+      "description": "A small web app and API for tracking daily habits and streaks.",
+      "bullets": [
+        "Wrote the Express API and its PostgreSQL schema",
+        "Computed streaks in SQL with window functions instead of application code"
+      ],
+      "repo": "https://github.com/example-deniz/habit-dashboard"
+    }
+  ],
+  "certifications": [
+    {
+      "name": "Example Academy Backend Path",
+      "dates": "Sep 2025 – Feb 2026",
+      "details": "Self-paced backend course: HTTP servers, SQL, Docker, CI/CD, in Go and Python.",
+      "verification_url": "https://example.com/certificates/deniz-aydin"
+    }
+  ],
+  "education": {
+    "institution": "Example University",
+    "faculty": "Faculty of Engineering",
+    "program": "Computer Engineering",
+    "status": "in progress, expected graduation 2028",
+    "gpa": 2.9,
+    "gpa_scale": 4.0,
+    "proof_available": "transcript",
+    "other_degrees": "none"
+  },
+  "work_experience": [],
+  "professional_experience_note": "No paid professional experience yet; all practical work is self-directed projects since September 2025.",
+  "years_of_professional_experience": 0,
+  "job_preferences": {
+    "salary_range": {"min": 30000, "max": null, "period": "year", "type": "gross"},
+    "currency": "EUR",
+    "relocation_willingness": true,
+    "remote_preference": "remote preferred",
+    "work_authorization": "Turkish citizen; authorized to work in Turkey only",
+    "visa_sponsorship_needed": {
+      "remote": false,
+      "onsite_or_relocation": true,
+      "note": "No sponsorship needed for remote work from Turkey; needed for any on-site role abroad."
+    },
+    "notice_period": "immediately available",
+    "language_proficiency": {"Turkish": "native", "English": "professional working proficiency"}
+  },
+  "eeo": {
+    "gender": "decline to state",
+    "veteran_status": "decline to state",
+    "disability_status": "decline to state",
+    "race_ethnicity": {"value": "decline to state", "note": "Declining to state is always a valid answer."},
+    "sexual_orientation": {"value": "decline to state", "policy": "Answer only if asked; never volunteer."}
+  },
+  "screening_answers": {}
+}

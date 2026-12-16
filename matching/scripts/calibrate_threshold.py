@@ -9,7 +9,12 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", ".."))
 
 from matching.matcher.matcher import evaluate_posting, is_fit_fact
 
-SOURCE_OF_TRUTH_DIR = os.path.join(os.path.dirname(__file__), "..", "..", "source_of_truth")
+_AGENT_DIR = os.path.join(os.path.dirname(__file__), "..", "..")
+SOURCE_OF_TRUTH_DIR = os.environ.get("SOURCE_OF_TRUTH_DIR") or next(
+    d for d in (os.path.join(_AGENT_DIR, "source_of_truth"),
+                os.path.join(_AGENT_DIR, "source_of_truth.example"))
+    if os.path.isdir(d)
+)
 FIXTURES_DIR = os.path.join(os.path.dirname(__file__), "..", "fixtures", "postings")
 
 # expected verdict per fixture -- a relevant posting must pass, a mismatch must

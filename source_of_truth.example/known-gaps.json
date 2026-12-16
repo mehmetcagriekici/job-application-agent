@@ -1,0 +1,32 @@
+{
+  "known_gaps": [
+    {
+      "gap": "no_professional_experience",
+      "status": "established",
+      "fact": "No paid professional experience; all practical work is self-directed projects since September 2025.",
+      "text": "I don't have professional experience yet: the projects above are self-directed work I've been doing since September 2025.",
+      "guidance": "Raised when the posting asks for years of experience or professional experience. Never present self-directed time as equivalent to professional years."
+    },
+    {
+      "gap": "in_progress_degree",
+      "status": "established",
+      "fact": "Computer Engineering student at Example University, expected to graduate in 2028.",
+      "text": "I'm currently studying Computer Engineering at Example University and expect to graduate in 2028.",
+      "guidance": "Raised when the posting requires a completed degree. State the expected year plainly."
+    },
+    {
+      "gap": "gpa",
+      "status": "established",
+      "fact": "GPA 2.9 out of 4.0.",
+      "text": "My GPA is 2.9 out of 4.0.",
+      "guidance": "Raised only when the posting asks for a minimum GPA. Never round up."
+    },
+    {
+      "gap": "visa_sponsorship_needed",
+      "status": "established",
+      "fact": "Turkish citizen; no sponsorship needed for remote work from Turkey, needed for any on-site role abroad.",
+      "text": "I'm based in Turkey and would need visa sponsorship for an on-site role; for remote work from Turkey I don't.",
+      "guidance": "Raised when the role is on-site or hybrid outside Turkey, or requires existing work authorization elsewhere."
+    }
+  ]
+}

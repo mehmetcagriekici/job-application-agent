@@ -36,4 +36,4 @@ Because the company + title check counts a role once per company, it also merges
 
 `filename_stem` is imported from `tailoring/generate.py` (the same function names tailoring's PDFs), which adds ~2 s to the import — harmless in the long-running service; move it to a shared module if it ever matters.
 
-Built: types, `read()`, dedup, `write/` — tested with made-up data only (write → `read()` round trip, duplicate write, missing title, no `.tmp` left). No caller yet: the runner, when built, calls dedup after sourcing and `write_*` when a posting is submitted or excluded; the generated text joins the record then.
+Built: types, `read()`, dedup, `write/` — tested with made-up data (write → `read()` round trip, duplicate write, missing title, no `.tmp` left). Called by `runner/`: `read()` and dedup on every run, `write_excluded` for content failures in real runs (not dry runs). `write_applied` has no caller until submission exists; the generated text joins the record then.

@@ -14,3 +14,6 @@ __pycache__/
 # setuptools build output (pip install / pip wheel)
 build/
 *.egg-info/
+
+# the real profile: personal data, never committed (source_of_truth.example/ is the public one)
+source_of_truth/

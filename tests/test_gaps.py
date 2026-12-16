@@ -16,7 +16,7 @@ from sourcing.custom_types.posting import Posting
 from tailoring.gaps.gaps import decide_gaps
 
 KNOWN_GAPS = json.loads(
-    (Path(__file__).resolve().parents[1] / "source_of_truth" / "known-gaps.json").read_text(
+    (Path(__file__).resolve().parents[1] / "source_of_truth.example" / "known-gaps.json").read_text(
         encoding="utf-8"
     )
 )["known_gaps"]

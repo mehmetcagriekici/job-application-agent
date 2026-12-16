@@ -1,0 +1,18 @@
+{
+  "general_stories": [
+    {
+      "id": "learning_by_rebuilding",
+      "context": "Self-directed learning, Sep 2025 – present",
+      "fact": "After finishing a course module, rebuilt each exercise in a second language (Go, then Python) to check the concepts weren't tied to one syntax.",
+      "usable_for": ["how do you learn new technologies", "tell me about a time you went deeper than required"],
+      "note": "Fictional example candidate."
+    },
+    {
+      "id": "asking_for_review",
+      "context": "Open-source contribution attempt, 2026",
+      "fact": "Opened a small documentation pull request to a Go library, got review comments asking for a different approach, and revised it twice before it was merged.",
+      "usable_for": ["how do you handle feedback", "describe working with others on code"],
+      "note": "Fictional example candidate."
+    }
+  ]
+}

@@ -1,0 +1,60 @@
+{
+  "projects": [
+    {
+      "name": "Parcel Tracker API",
+      "planning_process": "Wrote the list of parcel statuses and the allowed transitions first, then the tests, then the handlers.",
+      "structure": "cmd/ for the server, internal/ for handlers, storage and the status rules, one package per concern.",
+      "turning_points": [
+        {
+          "title": "Overwritten status history",
+          "situation": "The first schema stored only the latest status, so a support question like 'when did it leave the depot' had no answer.",
+          "decision_or_fix": "Moved to an append-only status-history table and derived the current status from the newest row.",
+          "why": "History is cheap to keep and impossible to recover once overwritten.",
+          "outcome": "Every past status is queryable; the current-status query stayed fast with an index."
+        }
+      ]
+    },
+    {
+      "name": "Recipe RAG Assistant",
+      "planning_process": "Started from 30 real questions about the recipes and built retrieval until it answered them, before adding the language model.",
+      "structure": "An indexing script, a retrieval module, and a FastAPI app that calls Ollama with the retrieved passages.",
+      "turning_points": [
+        {
+          "title": "Embedding search missed exact ingredient names",
+          "situation": "Questions about a specific ingredient returned semantically similar but wrong recipes.",
+          "decision_or_fix": "Added BM25 keyword search and fused both rankings with reciprocal rank fusion.",
+          "why": "Keyword search handles exact names; embeddings handle paraphrases.",
+          "outcome": "The evaluation set went from 19 to 26 correct answers out of 30."
+        }
+      ]
+    },
+    {
+      "name": "Event Ticket Queue",
+      "planning_process": "Sketched the seat lifecycle (free, held, sold) and what happens when a payment never completes.",
+      "structure": "A reservation API, a Redis store for holds, and a separate worker consuming events from RabbitMQ.",
+      "turning_points": [
+        {
+          "title": "Held seats never released",
+          "situation": "Abandoned checkouts left seats held forever.",
+          "decision_or_fix": "Stored holds as Redis keys with a 10-minute expiry instead of rows to clean up later.",
+          "why": "Letting the store expire holds removed a whole cleanup job.",
+          "outcome": "Abandoned holds free themselves; no background sweeper needed."
+        }
+      ]
+    },
+    {
+      "name": "Habit Dashboard",
+      "planning_process": "Built the API and schema first, then a minimal front end to use it daily.",
+      "structure": "An Express API with route, service and repository layers over PostgreSQL.",
+      "turning_points": [
+        {
+          "title": "Streaks computed in JavaScript were slow and buggy",
+          "situation": "Looping over every check-in in application code got the streak wrong across time zones.",
+          "decision_or_fix": "Moved the streak calculation into one SQL query with window functions, in UTC.",
+          "why": "The database already had the ordered data and handles dates consistently.",
+          "outcome": "One query replaced ~60 lines of loop code and fixed the time-zone bug."
+        }
+      ]
+    }
+  ]
+}

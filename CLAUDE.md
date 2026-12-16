@@ -1,10 +1,10 @@
 # Job-application automation project
 
-- We are designing and building an automated AI agent to apply to jobs for the user, inside this folder (`agent/`). `sourcing/` (Greenhouse, Ashby, Lever), `matching/`, `tailoring/` and `tracking/` have working code; the rest is design (see Status).
+- We are designing and building an automated AI agent to apply to jobs for the user, in this repository. `sourcing/` (Greenhouse, Ashby, Lever), `matching/`, `tailoring/` and `tracking/` have working code; the rest is design (see Status).
 - **No code.** Do not write, scaffold, or edit any code for this project unless the user explicitly asks for code to be written. Default mode is discussion/design only.
 - Act as a rubber duck: help the user think through the design out loud, ask clarifying questions, poke at assumptions and edge cases — don't jump to solutions or implementation.
-- This constraint applies specifically to the agent-building project itself, not to the existing cover-letter/resume workflow at the repo root, which continues as-is and is governed by the root `CLAUDE.md`.
-- **Claude Code sessions running inside `agent/` only have this `CLAUDE.md` loaded — the root `CLAUDE.md` is not automatically visible from here.** If a task needs the root-level conventions (cover letters, `applications.md`, honesty rules), read `/home/callsower/mehmetcagriekici/CLAUDE.md` explicitly rather than assuming it's already in context.
+- This constraint applies to this project only, not to the user's manual cover-letter/resume workflow, which lives in a separate repository with its own conventions.
+- **Personal data never enters this repository.** The real profile lives in a git-ignored `source_of_truth/`; the committed `source_of_truth.example/` is a fictional candidate. Generated PDFs (`runner/output/`) and tracking records (`tracking/records/`) are git-ignored too.
 - For the design-only folders, a folder existing doesn't mean any implementation exists — check with the user before writing implementation code into any of them (and per the no-code rule above, into the built ones too).
 
 ## How the docs are organized
@@ -28,8 +28,8 @@
 ## Status
 
 - **Built, in use (code, committed):** `source_of_truth/` (data), `sourcing/` (Greenhouse, Ashby, Lever — every v1 ATS), `matching/`, `tailoring/`. Tests in `tests/` (pytest: gap rules, `fit_facts()`) — the user doesn't write tests; Claude writes and maintains them when asked.
-- **Built, no caller yet:** `tracking/` (types, `read()`, dedup, `write/`; tested with made-up data, wired in when the runner is built).
-- **In progress:** `runner/` — source → dedup → match → rank → generate, with `generate_limit`/`run_duration`; outcome handling, report, re-check and submission not built.
+- **Built, called by `runner/`:** `tracking/` (`read()` and dedup every run; `write_excluded` in real runs; `write_applied` waits for submission).
+- **In progress:** `runner/` — source → dedup → match → rank → generate, with `generate_limit`/`run_duration`, failure outcomes, the skip log and `python -m runner`; successes, re-check and submission not built.
 - **Design only (README, no code):** `form_automation/`, `review_gate/`.
 
 ## Decision log
@@ -193,6 +193,19 @@ Dates are when a decision was made; where a later entry supersedes an earlier on
 - **The user doesn't write tests** — supersedes the long-standing note that `tests/` were the user's to write; Claude writes and maintains them when asked, and keeps typing across `agent/` (tests included) up to date after any type change.
 - Dry runs: a separate `generate_limit`, counting every `generate()` attempt whatever its outcome (rejected: counting generated applications against `application_cap`; `run_duration` alone). `dry_run: bool` is its own parameter (the user's choice over deriving it from "no submitter yet"). A dry run writes no records — content failures are reported as "would exclude", like skips (rejected: writing exclusions as usual — a prompt bug during development would permanently exclude the best postings).
 - Review fixes in the user's runner: `generate()` not awaited (would have generated nothing, silently), `known_gaps` passed as the whole file's dict, `SOURCE_OF_TRUTH_DIR` one level off twice, `"./output"` relative to the working directory, no `id` tie-breaker. Limits, the duration check and the tie-breaker written by Claude at the user's request; checked with fake postings (ranking d, c, a; limit 3 stopped the loop).
+
+**2026-12-16 — runner outcomes and skip log**
+- Generation failures become a `GenerationSkip` (`what`, `reason`, `detail`), `reason` being tailoring's `WriteError` — no runner Enum copying tailoring's list, no outcome field (follows from the reason, as `step` was dropped from `Skip` 10-22). Written by Claude at the user's request.
+- **Infrastructure failures raise `InfrastructureError`** (message + `.reason`) — the user's call, treating them as fatal; first `return`, then an exception so the caller can tell. Rejected: `break` (Claude's suggestion, to keep logging after the loop), re-raising tailoring's own exceptions (already converted by `generate()`), `RuntimeError` (indistinguishable).
+- `failed_step()` extracted from three copied branches (the user asked for it, having first asked for none).
+- **Skips are logged, not written to a file** (the user): no later run reads a skip, unlike an exclusion. `INFO` level (the user briefly chose `WARNING`, then went back), in a `finally` so a fatal run still logs. Rejected: a per-run JSON report in `runner/reports/` (Claude's suggestion).
+- Review fixes: `write_excluded` ran for every failure — in dry runs too, and raised `KeyError` on `OVERFLOW` and infrastructure failures; now `not dry_run and error in CONTENT_FAILURES`. Checked with fake postings in both modes.
+- `runner/__main__.py` written by Claude to run the first live dry run: dry run by default, `--real` to write exclusions; configures logging (modules only log).
+
+**2026-12-16 — moved to its own public repository**
+- The project moved out of the user's GitHub profile repository (where it lived as `agent/`) into its own public repository, as a showcase project. History kept, minus personal data: every commit's `source_of_truth/`, `.claude/`, and the old LaTeX templates (`tailoring/resume_template.tex`, `cover_template.tex` — they hard-coded the user's name, phone, email, city and links) were removed with `git subtree split` + `filter-branch`; one faculty name in a code comment and a commit message replaced. Checked by searching every file version and commit message for the profile's identifying strings. Commit hashes in this log before this entry refer to the old repository. Rejected: a fresh start without history (the user wanted the history).
+- `source_of_truth.example/` holds a fictional candidate in the same format (written by Claude). The code picks the profile folder from `SOURCE_OF_TRUTH_DIR`, else `source_of_truth/` if present, else the example; tests always use the example, so they behave the same on every machine.
+- v1 runs as **one Docker container** for hours (the user) — supersedes local k8s (2026-07-20) for v1. One runner process covering **every ATS, ranked together** (the user's choice over one ATS per run), Ollama on the host. Several parallel instances rejected for v1: one CPU model serializes generation anyway, and tracking assumes a single writing process. Go deferred until `form_automation/` needs a bridge to TypeScript.
 
 ## Open questions
 
