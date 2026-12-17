@@ -24,6 +24,6 @@ Ollama client wrapper — the only place `tailoring/` talks to the local model.
 
 Named `client.py`, not `ollama.py` — the latter would shadow the `ollama` pip package for any absolute import inside this file.
 
-`OLLAMA_HOST` env var controls the target host, defaulting to `http://localhost:11434` for local dev; set to `http://ollama:11434` (or equivalent) under the planned k3s/minikube deployment.
+`OLLAMA_HOST` env var controls the target host, defaulting to `http://localhost:11434` for local dev; in the planned Docker container, where Ollama stays on the host, point it at the host (e.g. `http://host.docker.internal:11434`).
 
 See `../README.md`.

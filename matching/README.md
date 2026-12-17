@@ -6,7 +6,7 @@ Fit-scoring: job posting vs. `source_of_truth` — fully deterministic, no LLM i
 
 ## How it works
 
-One call, `evaluate_posting(job_posting, source_of_truth_dir)`, per posting — it builds the corpus, checks the posting's title against the title preferences (below), and only then runs the hybrid search (`HybridSearch.rrf_search`). No chained stages, no per-instance `job_config` filter — `job_config` is reduced to ATS selection only (a sourcing/routing concern), and role/location/tech preferences live in the shared `source_of_truth/preferences.json` instead.
+One call, `evaluate_posting(job_posting, source_of_truth_dir)`, per posting — it builds the corpus, checks the posting's title against the title preferences (below), and only then runs the hybrid search (`HybridSearch.rrf_search`). No chained stages and no per-ATS filter — which ATS to fetch is only the runner's argument, and role/location/tech preferences live in `source_of_truth/preferences.json`.
 
 **Title check (2026-12-03), before the search.** `source_of_truth/preferences.json`'s `title_preferences` holds two lists, `include` and `exclude`. A title passes when it contains at least one `include` entry and no `exclude` entry — `title_matches()` in `matcher/matcher.py`, case-insensitive, whole words only (`\b(…|…)\b`, each entry `re.escape`d, so `sre` can't match inside "Pressure" and `back-end` is literal). An empty list skips its side of the check; a missing `title_preferences` skips the check entirely. A posting that fails returns early, before `HybridSearch` is built, with every usual key (`passed: False`, empty facts and results, count 0) plus `rejected_by: "title_preferences"`; a searched posting has `rejected_by: None`.
 

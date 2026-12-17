@@ -1,10 +1,10 @@
 # runner
 
-The run loop: calls every built module in order for one ATS. The only module that imports all the others — none of them imports it.
+The run loop: calls every built module in order for one ATS (one run covering every ATS, ranked together, is decided but not built — see `../README.md`'s Deployment model). The only module that imports all the others — none of them imports it.
 
-**Language: Python** — `run()` lives in the shared Python service (decided 2026-10-07: Python owns the run loop; Go only starts a run and bridges finished applications to the TypeScript form filler). Until the Go side exists, it's started by hand.
+**Language: Python** — `run()` lives in the shared Python service (decided 2026-10-07: Python owns the run loop). It's started by hand — v1 has no orchestrator above it (2026-12-16).
 
-**In progress — nothing submits yet.** The steps follow the run lifecycle in `../README.md`. Started from the terminal (`__main__.py`, below) until the Go side exists.
+**In progress — nothing submits yet.** The steps follow the run lifecycle in `../README.md`. Started from the terminal (`__main__.py`, below).
 
 ## `run(ats, run_duration, application_cap, generate_limit, dry_run)`
 
@@ -45,6 +45,8 @@ Undecided: `UNANSWERED` / `ANSWER_TOO_LONG` (form answers — can't occur while 
 The run's report is its log, not a file: no later run reads a skip (unlike an exclusion, which dedup reads), so it goes to the console. Every skip at `INFO` as `REASON what: detail`. Sourcing's and tracking's `Skip` and `GenerationSkip` share a shape, each with its own reason Enum. A raised `InfrastructureError` doesn't carry the skips; they're logged by the `finally` before it propagates.
 
 ## Starting a run — `__main__.py`
+
+From the repository root:
 
 ```
 python -m runner greenhouse --limit 1            # dry run (the default): no records

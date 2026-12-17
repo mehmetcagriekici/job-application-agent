@@ -6,9 +6,9 @@ Pulls job listings from ATS-backed career pages (Greenhouse, Ashby, Lever) — v
 
 ## Company list
 
-ATS public APIs are per-company — Greenhouse `boards/{board}/jobs`, Lever `postings/{board}`, Ashby `job-board/{board}` — so there's no feed of every job on an ATS. (Workday has no public API at all, so it's out of v1.) Each instance polls a list of companies on its ATS.
+ATS public APIs are per-company — Greenhouse `boards/{board}/jobs`, Lever `postings/{board}`, Ashby `job-board/{board}` — so there's no feed of every job on an ATS. (Workday has no public API at all, so it's out of v1.) A run polls a hand-kept list of companies.
 
-The list is hand-maintained, in `companies.json` in this folder, shared by all instances (each reads the entries for its own ATS):
+The list is hand-maintained, in `companies.json` in this folder, one file for every ATS (`source(ats)` reads the entries for the ATS it's given):
 
 ```json
 [

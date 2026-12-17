@@ -3,7 +3,7 @@ import json
 import os
 import sys
 
-# agent/ is the import root (see ../../pyproject.toml); this lets the script
+# the repository root is the import root (see ../../pyproject.toml); this lets the script
 # run directly without an editable install
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", ".."))
 

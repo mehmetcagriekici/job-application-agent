@@ -4,7 +4,7 @@ import logging
 
 from runner.runner import run
 
-# Starts one run from the terminal, from agent/:
+# Starts one run from the terminal, from the repository root:
 #   python -m runner greenhouse --limit 1            (dry run: writes no records)
 #   python -m runner greenhouse --limit 3 --real     (content failures write exclusions)
 # Logging is configured here, not in run(): the program's entry point decides

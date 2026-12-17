@@ -1,4 +1,4 @@
-# Virtual environments (shared across agent/ modules)
+# Virtual environments (one shared .venv for every module)
 venv/
 .venv/
 env/

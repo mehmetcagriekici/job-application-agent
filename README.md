@@ -1,4 +1,6 @@
-# agent
+# job-application-agent
+
+Repository: <https://github.com/mehmetcagriekici/job-application-agent> (branch [`main`](https://github.com/mehmetcagriekici/job-application-agent/tree/main)).
 
 Job-application automation project — an AI agent that applies to jobs on the user's behalf. Design-first: implementation code is written only where explicitly requested (see [`CLAUDE.md`](CLAUDE.md)).
 
@@ -26,20 +28,22 @@ Runs on a candidate profile in `source_of_truth/` (git-ignored). The repository 
 - **Hybrid Search** (`matching/`) — deterministic fit-scoring, no LLM.
 - **Application Generator** (`tailoring/`) — takes matched postings in rank order (most facts above the matching threshold first) until the run's cap is reached; generates the resume, cover letter, and free-text answers.
 - **Application Controller** (`review_gate/`) — a code check (no invented names) and then a second LLM check the Generator's output for honesty (traceable to `source_of_truth/`) and relevance (addresses the posting); any failure on either routes to human review.
-- **Application API** (`form_automation/`, bridged through the Go orchestrator) — submits, firing only once the Controller or the user approves.
+- **Application API** (`form_automation/`, TypeScript; how Python hands it applications — likely a thin Go bridge — is designed together with it) — submits, firing only once the Controller or the user approves.
 
 A duplicate check against `tracking/` runs right after sourcing, before matching, so a posting already applied to — or permanently excluded after a failure or rejection — never burns a match/generate cycle.
 
 ## Deployment model
 
-Runs on a local k8s distro (k3s/minikube-style) on the user's own machine. The Go orchestrator runs as multiple instances, one per ATS target (Greenhouse, Ashby, Lever) — not per module, not per job board (LinkedIn/Glassdoor are out of scope). The Python and TypeScript services are shared singletons every Go instance calls into, not one trio per instance. `source_of_truth/` is a single shared, read-only resource; `tracking/` is shared and read-write. The user starts/restarts instances manually and reads the end-of-run report afterward — this isn't a hands-off system.
+v1 runs as **one Docker container** on the user's own machine, for hours at a time (decided 2026-12-16 — supersedes the earlier local-k8s design). Inside it, one runner process covers every v1 ATS (Greenhouse, Ashby, Lever), ranking their postings together; LinkedIn/Glassdoor are out of scope. Ollama runs on the host, not in the container. `source_of_truth/`, `tracking/records/` and `runner/output/` are mounted in: the profile read-only, the other two read-write. Several parallel instances are out for v1 — one CPU model serializes generation anyway, and `tracking/` assumes a single writing process. The user starts runs by hand and reads the end-of-run report afterward — this isn't a hands-off system.
+
+**Not built yet:** the Dockerfile, and one run covering every ATS — today `python -m runner <ats>` runs one ATS from a local `.venv` (see `runner/README.md`).
 
 ## Run lifecycle
 
 **Goal:** not every possible job, but the best-matching ones — 10–50 applications a week.
 
-1. **Start.** A Go instance passes `{ats, run_duration, application_cap}` to Python. Python owns the loop from here; Go's part is bridging each generated application to the TypeScript form service and reporting each submission's result back, so Python can count submissions.
-2. **Fetch once.** Every enabled company board on that ATS, fetched once — no re-fetching mid-run; at ~1 hour of generation per application, discovery isn't the bottleneck (`sourcing/`).
+1. **Start.** `python -m runner` with a run duration and an application cap. Python owns the whole loop; once `form_automation/` exists, each approved application is handed to it and its result comes back, so the runner can count submissions.
+2. **Fetch once.** Every enabled company board, fetched once — no re-fetching mid-run; at ~1 hour of generation per application, discovery isn't the bottleneck (`sourcing/`).
 3. **Filter.** Drop postings older than 30 days, and postings `tracking/` already holds — applied to, or permanently excluded.
 4. **Match and rank.** `matching/` decides pass/fail; passing postings are ranked by `matching_fact_count`, ties broken by newest `posted_at` first, then by id.
 5. **Generate, top down.** `tailoring/` generates for the highest-ranked posting, `review_gate/` checks it, then it's submitted or routed to the user's review. Repeat until the **submitted-application cap** (reviews don't count until approved and submitted) or the run-duration is reached.
@@ -50,7 +54,7 @@ Runs on a local k8s distro (k3s/minikube-style) on the user's own machine. The G
    - **Review unanswered at run end** (Controller review or one-page overflow) → not submitted, no record; it comes back next run with a fresh email.
    - **Matched but not reached** → no record; re-ranked next run.
 
-   Just before submitting, `tracking/` is checked again for the same company + role — generation takes about an hour, and another instance may have applied in the meantime.
+   Just before submitting, `tracking/` is checked again for the same company + role — generation takes about an hour, and the same role may have been applied to in the meantime (under another ATS's posting id).
 7. **End-of-run report**, for the user to read at their own pace: submitted, matched-but-not-submitted, skipped and errors — specifically stale postings, boards that failed to fetch (with the error), postings that couldn't be normalized, exclusions written (with reason), and reviews that timed out.
 
 **Review notifications:** email, via a dedicated Gmail account, fired immediately when something routes to review — the full generated package inline plus why it was flagged, with approve/reject links behind a one-tap confirm page reachable via a Cloudflare Tunnel. Details in `review_gate/README.md`.
@@ -62,7 +66,7 @@ From the repository root (the single import root — every module imports as `ma
 ```sh
 python -m venv .venv && . .venv/bin/activate
 pip install -r requirements.txt           # pinned; declares PyTorch's CPU-only index itself
-pip install -e . --no-deps                # makes matching/ and tailoring/ importable
+pip install -e . --no-deps                # makes every module (sourcing/, matching/, ...) importable
 playwright install --with-deps chromium   # tailoring/write renders PDFs via headless Chromium
 python -m nltk.downloader punkt_tab stopwords  # matching's tokenizer data (else downloaded on first import -- fails offline)
 sudo apt install fonts-liberation         # the templates pin Liberation Sans (see below)
@@ -79,11 +83,11 @@ Lint/format with `uvx ruff check .` and `uvx ruff format .` (config in `pyprojec
 
 | Service | Language | Owns |
 |---|---|---|
-| Orchestrator | Go | Bridges Python's generated output to the TypeScript form-filling service; creates/finalizes the application. Thin — no pipeline sequencing, tracking writes, or review-gate emails. |
+| Bridge (deferred) | Go | Only if `form_automation/` needs one: hands Python's finished applications to the TypeScript form service. Thin — no pipeline sequencing, tracking writes, or review-gate emails. Not part of v1 until then. |
 | Content/logic service | Python | `sourcing/`, `matching/`, `tailoring/`, `tracking/`, `review_gate/` — internal modules calling each other directly. Hosts local LLM inference via Ollama, CPU-only — default model `qwen2.5:14b`, slow (~1 hour of generation per application) by accepted design. |
 | Form service | TypeScript | `form_automation/` — browser automation for JS-heavy application forms. |
 
-The LLM is constrained to organizing/formatting content and answering form fields strictly from `source_of_truth/` — never inventing facts, same honesty principle as the root `CLAUDE.md`.
+The LLM is constrained to organizing/formatting content and answering form fields strictly from `source_of_truth/` — never inventing facts, same honesty principle as `CLAUDE.md`.
 
 **Prompt injection defense:** job posting text is attacker-controlled and reaches two LLM calls — the Generator and the Controller's relevance check. Both wrap it like a system-prompt boundary, explicitly labeled as untrusted data rather than instructions — structural, not a separate detection step. `matching/`'s search is deterministic and needs no such defense.
 

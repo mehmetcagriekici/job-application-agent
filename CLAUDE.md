@@ -215,6 +215,9 @@ Dates are when a decision was made; where a later entry supersedes an earlier on
 - Prompt-budget trimming dropped four facts for this posting (MRI Read, Reargs, Health-records RAG API, the Boot.dev certification) — GitLab postings are long.
 - Noise seen in the log: the missing `projects-detail.json` entry warns once per posting, and the embedding model checks Hugging Face online every run (`HF_HUB_OFFLINE=1` once cached — needed for the Docker image anyway).
 
+**2026-12-17 — docs brought up to the standalone repository**
+- Module READMEs updated to the 12-16 decisions: one Docker container and one runner (no k8s, no Go instances per ATS; Go only as a possible `form_automation/` bridge), single-writer `tracking/`, `OLLAMA_HOST` pointing at the host from the container. Leftover `agent/` names (README title, comments, `.gitignore`) replaced; the root README links the GitHub repository's `main` branch. `pyproject.toml`'s package renamed `agent-python-service` → `job-application-agent`, with `[project.urls]` (reinstall: `pip install -e . --no-deps`). "Tests are the user's to write" corrected in `tailoring/` READMEs (superseded 12-15).
+
 ## Open questions
 
 - **`review_gate/`** — designed 2026-10-08 (see `review_gate/README.md`), not built. No longer the fix for `BACKLOG.md`'s FIX NOW item (2026-10-13). The 12-16 dry run's invented technologies are what its name check catches; Claude proposed building it next, not yet decided by the user.

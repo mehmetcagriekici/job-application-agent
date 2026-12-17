@@ -2,11 +2,11 @@
 
 State store logging what was applied to, when, status, and the generated materials — avoids duplicate applications and supports follow-up.
 
-**Language: Python** — internal module of the shared Python service, not routed through Go.
+**Language: Python** — internal module of the shared Python service.
 
 **Storage: plain JSON files, no database.** One JSON file per application, not a single running log — the simpler starting option, consistent with `tailoring/`'s per-application resume/cover-letter files. A future migration to PostgreSQL is possible but not in scope for now.
 
-**Concurrency:** must behave as a single store across all concurrently-running Go orchestrator instances (e.g. Greenhouse and Lever running at once) so two instances can't double-apply to the same role. In practice this is simpler than a multi-writer design sounds — Python runs as one shared singleton service, so every instance's writes funnel through that one process, which serializes them naturally.
+**Concurrency:** v1 has a single writer — one runner process covering every ATS (2026-12-16) — so writes never race. Running several processes against the same `records/` at once isn't supported; that would need a real store (the PostgreSQL migration above).
 
 **Must store the full generated resume/cover-letter text, not just metadata.** Applications that pass `review_gate/` without routing to review never have their content shown anywhere else — the review email is the only other place full text appears, and only on review — so once `tailoring/`'s on-disk copy is deleted, `tracking/` is the sole surviving record of what was submitted.
 
@@ -16,7 +16,7 @@ State store logging what was applied to, when, status, and the generated materia
 
 **Where the dedup check sits:** right after `sourcing/`, before `matching/` — an already-applied-to or excluded posting is dropped before it burns a `hybrid_search` call. Posting ids are namespaced by sourcing (`{ats}:{board}:{ats_id}`), so ids from different ATSs can't collide in the id-keyed filenames. Filenames should go through `tailoring/generate.py`'s `filename_stem()` — the same function tailoring uses for its PDFs. It keeps `[A-Za-z0-9_-]` and encodes every other character reversibly (`:` → `~3a`), so outside data can't escape the directory and two different ids can never share a file (replacing characters with `_` once let different ids collide — a silent false "already applied").
 
-**Re-check before submit:** the duplicate check at the start of a run happens about an hour of generation before a posting is submitted, and another instance may apply to the same company + role in between (posting ids differ across ATSs, so only the company+role fallback catches it). The check runs again just before submitting. The Python service being a singleton serializes *writes*, but not check-then-act across an `await` — generation sits between the two.
+**Re-check before submit:** the duplicate check at the start of a run happens about an hour of generation before a posting is submitted, and the same company + role may be applied to in between under another posting (posting ids differ across ATSs, so only the company+role fallback catches it). The check runs again just before submitting — a single process serializes *writes*, but not check-then-act across an `await`, and generation sits between the two.
 
 **Generated-artifact lifecycle:** `tailoring/`'s per-application resume/cover-letter files land on disk, then get deleted once that application's process concludes — create, use (attach/submit), delete, so working files don't accumulate. Only safe because `tracking/` persists the full text first. "Concludes" means sent (via the Application API), rejected (by the user — the Controller never rejects, it only routes to review), or answered (a one-page overflow also emails the user directly — the file is kept until the user replies).
 

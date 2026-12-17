@@ -1,8 +1,9 @@
 [project]
-name = "agent-python-service"
+name = "job-application-agent"
 version = "0.1.0"
 description = "Shared Python service (sourcing, matching, tailoring, tracking, review_gate) for the job-application automation agent"
 requires-python = ">=3.11"
+readme = "README.md"
 dependencies = [
     # matching — evaluate_posting(job_posting, source_of_truth_dir): BM25 + embeddings
     "numpy",
@@ -18,7 +19,7 @@ dependencies = [
     # tailoring — llm/client.py: local Ollama chat calls
     "ollama",
     # tailoring — llm/client.py: catches httpx's transport/timeout errors;
-    # sourcing — fetch/greenhouse/fetch.py: async board fetches
+    # sourcing — fetch/{greenhouse,ashby,lever}/fetch.py: async board fetches
     # (already installed as an ollama dependency; declared since it's used directly)
     "httpx",
     # tailoring — write/write.py: Chromium print-to-PDF via Playwright
@@ -32,6 +33,10 @@ dependencies = [
 
     # review_gate — not yet implemented
 ]
+
+[project.urls]
+Repository = "https://github.com/mehmetcagriekici/job-application-agent"
+Source = "https://github.com/mehmetcagriekici/job-application-agent/tree/main"
 
 [build-system]
 requires = ["setuptools>=68"]
