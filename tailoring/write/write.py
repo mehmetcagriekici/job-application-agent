@@ -332,7 +332,7 @@ async def _render(playwright: Playwright, html_content: str, output_path: str) -
 
 
 async def _render_to_pdf(
-    html_content: str, output_path: str, content: "Resume | CoverLetter"
+    html_content: str, output_path: str, content: "Resume | CoverLetter", warn: bool = True
 ) -> WriteResult:
     async with async_playwright() as playwright:
         await _render(playwright, html_content, output_path)
@@ -344,12 +344,15 @@ async def _render_to_pdf(
     page_count = len(PdfReader(output_path).pages)
     if page_count != 1:
         # One page is a hard constraint (../README.md) — an
-        # overflow must route to the user for review, never ship or auto-retry.
+        # overflow must route to the user for review, never ship or auto-retry
+        # the model. (write_resume() re-renders with fewer of the profile's own
+        # bullets/projects first, warn=False, and only its last try counts.)
         # That routing (email + approve/reject) isn't built yet. The path is
         # still returned: the file stays on disk until the user answers.
-        logger.warning(
-            "write: %s rendered to %d pages, expected exactly 1", output_path, page_count
-        )
+        if warn:
+            logger.warning(
+                "write: %s rendered to %d pages, expected exactly 1", output_path, page_count
+            )
         return WriteResult(path=output_path, error=WriteError.OVERFLOW, content=content)
 
     return WriteResult(path=output_path, content=content)
@@ -408,26 +411,53 @@ async def write_resume(
             continue
         certifications.append(Certification.model_validate(c))
 
-    resume = Resume(
-        summary=choice.summary,
-        skills=profile["skills"],
-        projects=projects,
-        certifications=certifications,
-    )
-    skills_grouped = [
-        (_category_label(category), items) for category, items in resume.skills.items()
+    # One page by shrinking (decided 2026-12-22): profile.json's bullets are
+    # written as detailed facts, so the chosen projects rarely fit with all of
+    # them. Try the model's choice, then each project cut to its first 3, 2,
+    # then 1 bullet(s); still too long, drop the least relevant project (the
+    # model's last pick) and start over with all bullets -- more projects with
+    # fewer bullets beat one project with all of them. The first try that
+    # fits wins. Only removes whole bullets and projects -- never cuts text or
+    # adds any -- and needs no model call. Only the last try can be an OVERFLOW.
+    tries = [
+        (count, max_bullets)
+        for count in range(len(projects), 0, -1)
+        for max_bullets in (None, 3, 2, 1)
+        if max_bullets is None or any(len(p.bullets) > max_bullets for p in projects[:count])
     ]
-
     template = _env.get_template("resume.html")
-    html_content = template.render(
-        resume=resume,
-        personal=profile["personal"],
-        skills_grouped=skills_grouped,
-        margin_mm=MARGIN_MM,
-        base_font_pt=BASE_FONT_PT,
-    )
-
-    return await _render_to_pdf(html_content, output_path, resume)
+    for i, (count, max_bullets) in enumerate(tries):
+        resume = Resume(
+            summary=choice.summary,
+            skills=profile["skills"],
+            projects=[
+                p.model_copy(update={"bullets": p.bullets[:max_bullets]})
+                for p in projects[:count]
+            ],
+            certifications=certifications,
+        )
+        skills_grouped = [
+            (_category_label(category), items) for category, items in resume.skills.items()
+        ]
+        html_content = template.render(
+            resume=resume,
+            personal=profile["personal"],
+            skills_grouped=skills_grouped,
+            margin_mm=MARGIN_MM,
+            base_font_pt=BASE_FONT_PT,
+        )
+        last = i == len(tries) - 1
+        result = await _render_to_pdf(html_content, output_path, resume, warn=last)
+        if result.error is not WriteError.OVERFLOW or last:
+            if i > 0:
+                logger.info(
+                    "write_resume: shrunk to fit one page -- %d of %d projects, bullets %s",
+                    count,
+                    len(projects),
+                    "all" if max_bullets is None else f"first {max_bullets}",
+                )
+            return result
+    raise AssertionError("unreachable: tries always holds at least one entry")
 
 
 def parse_application_answers(llm_response: str, questions: list[dict]) -> ParseResult:
