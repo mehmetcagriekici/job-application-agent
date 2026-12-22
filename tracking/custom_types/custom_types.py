@@ -8,6 +8,8 @@ class ExclusionReason(Enum):
     VALIDATION_ERROR = "VALIDATION_ERROR"
     PROMPT_TOO_LONG = "PROMPT_TOO_LONG"
     OUTPUT_TOO_LONG = "OUTPUT_TOO_LONG"
+    # tailoring's WriteError.NO_PROJECTS -- the runner looks reasons up by name
+    NO_PROJECTS = "NO_PROJECTS"
     USER_REJECTED = "USER_REJECTED"
 
 

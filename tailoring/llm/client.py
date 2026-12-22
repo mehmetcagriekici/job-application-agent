@@ -9,13 +9,17 @@ from ollama import AsyncClient, ChatResponse, ResponseError
 # When running in Docker, set OLLAMA_HOST env var to http://ollama:11434
 OLLAMA_HOST = os.getenv("OLLAMA_HOST", "http://localhost:11434")
 
-# qwen2.5:14b (Q4_K_M, ~9 GB) -- upgraded 2026-09-30 from qwen2.5:latest
-# (7.6B) after live runs showed the 7B ignoring prompt-only honesty rules
-# about half the time. Same family, so the JSON-schema behavior carries over.
-# The largest model that fits this machine comfortably (30 GB RAM, laptop
-# CPU): a 32B would need ~24 GB and run at ~1 token/s. Roughly half the 7B's
-# speed -- accepted, slow is fine for this pipeline.
-DEFAULT_MODEL = "qwen2.5:14b"
+# qwen3:30b-a3b-instruct-2507-q4_K_M (~18 GB) -- switched 2026-12-22 from
+# qwen2.5:14b, after the resume moved to code-written facts (the fixes stay
+# whatever the model). A mixture-of-experts model: all 30B weights sit in RAM,
+# but only ~3B are active per token, so it generates faster than the dense 14B
+# on CPU. The Instruct-2507 build has no thinking mode, which would otherwise
+# spend output tokens (NUM_PREDICT) before the JSON. Fits this machine's 30 GB
+# with NUM_CTX below: 20 GB loaded (the 14B: 12 GB), measured 2026-12-22, along
+# with the same token count for the same prompt (MIN_CHARS_PER_TOKEN still holds).
+# History: qwen2.5:latest (7.6B) -> qwen2.5:14b on 2026-09-30, after the 7B
+# ignored prompt-only honesty rules about half the time.
+DEFAULT_MODEL = "qwen3:30b-a3b-instruct-2507-q4_K_M"
 
 # Hard cap on generated tokens per call. This, not the timeout below, is what
 # actually stops a runaway generation: a client-side timeout only abandons the
@@ -31,12 +35,12 @@ NUM_PREDICT = 2048
 # 2026-09-30 cover-letter prompt of ~25,700 characters had only 2,050 prompt
 # tokens evaluated, so the job posting itself never reached the model (it
 # invented the company name). 16384 fits a ~7k-token prompt plus NUM_PREDICT
-# with room to spare; qwen2.5 supports up to 32768. Costs ~1 GB more RAM for
+# with room to spare; both qwen2.5 and qwen3 support at least 32768. Costs ~1 GB more RAM for
 # the KV cache and slower prompt processing on CPU.
 NUM_CTX = 16384
 
 # Seconds before the Python side gives up on a call. Deliberately generous
-# (slow is accepted for this pipeline: the 14B takes ~17-23 min per call). The
+# (slow is accepted for this pipeline: the 14B took ~17-49 min per call). The
 # clock starts only once the call holds the one-call-at-a-time slot (see
 # _ollama_slot below), so waiting behind other calls doesn't count against it.
 TIMEOUT_SECONDS = 3600

@@ -2,30 +2,15 @@ from sourcing.custom_types.posting import Posting
 
 from ._shared import escape_untrusted, format_facts, format_posting
 
+# Mirrors ResumeChoice in write/write.py: the model only chooses and writes the
+# summary -- every project's details, the certifications and the skills list are
+# copied from profile.json by write_resume() (decided 2026-12-17). The real schema,
+# resume_choice_schema(), limits the names to the matched ones; certifications is
+# left out of it when none matched.
 RESUME_SCHEMA = """{
   "summary": "2-3 sentences: the candidate's own summary (given above), shortened and tailored to this posting",
-  "skills": {
-    "category name, as given in the facts": ["skill", "skill", ...]
-  },
-  "projects": [
-    {
-      "name": "project name",
-      "status": "short status tag, e.g. 'in development' or 'live demo' -- include only when it adds something worth knowing, omit otherwise",
-      "dates": "date range, as given in the facts",
-      "tech": "comma-separated tech stack",
-      "description": "1 short sentence describing what the project is",
-      "bullets": ["bullet point", "bullet point", ...],
-      "repo": "repo URL -- include only if given in the facts, omit otherwise"
-    }
-  ],
-  "certifications": [
-    {
-      "name": "certification or program name",
-      "dates": "date range, as given in the facts",
-      "details": "1-2 sentence description",
-      "verification_url": "verification URL -- include only if given in the facts, omit otherwise"
-    }
-  ]
+  "projects": ["project name", "..."],
+  "certifications": ["certification name", "..."]
 }"""
 
 
@@ -34,7 +19,7 @@ RESUME_SCHEMA = """{
 # to write a "professional summary" from a few facts, the model reached for the
 # genre's default opener ("Experienced backend engineer...").
 def build_resume_prompt(facts: list[dict], job_posting: Posting, candidate_summary: str) -> str:
-    return f"""Write the content for a one-page resume tailored to the job posting below, using only the facts given below it.
+    return f"""Choose what goes on a one-page resume for the job posting below, and write its summary. You don't write any project's details, the certifications or the skills list: code copies those word for word from the candidate's records. You only choose, and write the summary.
 
 <job_posting>
 {format_posting(job_posting)}
@@ -48,11 +33,11 @@ def build_resume_prompt(facts: list[dict], job_posting: Posting, candidate_summa
 {format_facts(facts)}
 </facts>
 
-The resume's "summary" starts from the candidate's own summary above: shorten it to 2-3 sentences and emphasize what's relevant to this posting. Keep its claims and its self-description -- don't add titles, seniority, years, or expertise it doesn't state (no "experienced", "senior", "proven").
+"summary": start from the candidate's own summary above: shorten it to 2-3 sentences and emphasize what's relevant to this posting. Keep its claims and its self-description -- don't add titles, seniority, years, or expertise it doesn't state (no "experienced", "senior", "proven"), and don't add any technology, number, or outcome that neither the candidate's summary nor a fact states. Don't mention education, a degree, a GPA, or years of professional experience: the resume has no place for them.
 
-Select whichever facts, and however many, best match this posting — you are not required to use all of them, and you must not use anything not listed above. Group skills under the same categories given in the facts; do not invent new categories. List a skill only if a fact lists it, and keep any qualifier its fact attaches (e.g. "Kubernetes (experimental)" when the fact says it's experimental). A project's "tech", description, and bullets use only what that project's own fact says — never add the posting's technologies to a project that didn't use them. Order projects by relevance to this posting. Keep bullets short: this has to fit on one page. Do not invent numbers, percentages, or outcomes (e.g. performance gains, user counts, cost savings) that aren't present in the facts.
+"projects": choose 1 to 3 of the projects in the facts above that best show what this posting asks for, most relevant first. Write each name exactly as it appears after "project:" in the facts. Each chosen project is printed with all of its bullets, so choose fewer rather than more: the resume has to fit on one page.
 
-This resume has no education or professional-experience section. If a fact about education, degree status, GPA, or years of professional experience is among the facts given, do not put it anywhere in this output — it belongs in the cover letter, not here.
+"certifications": include a certification only if it's among the facts above and relevant to this posting, written exactly as it appears after "certification:". If none is listed, leave the field out.
 
 Respond with a JSON object matching exactly this shape:
 {RESUME_SCHEMA}"""

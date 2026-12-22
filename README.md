@@ -70,7 +70,7 @@ pip install -e . --no-deps                # makes every module (sourcing/, match
 playwright install --with-deps chromium   # tailoring/write renders PDFs via headless Chromium
 python -m nltk.downloader punkt_tab stopwords  # matching's tokenizer data (else downloaded on first import -- fails offline)
 sudo apt install fonts-liberation         # the templates pin Liberation Sans (see below)
-ollama pull qwen2.5:14b                   # tailoring/llm's default model (~9 GB)
+ollama pull qwen3:30b-a3b-instruct-2507-q4_K_M   # tailoring/llm's default model (~18 GB)
 ```
 
 **Ollama server setting:** serve one request at a time — `OLLAMA_NUM_PARALLEL=1` in the Ollama service's environment (e.g. `sudo systemctl edit ollama` → `[Service]` / `Environment="OLLAMA_NUM_PARALLEL=1"`, then restart). `tailoring/llm`'s token cap and timeout reasoning assume a single slot, and each extra slot would need its own 16k-token context in RAM. Observed as the effective behavior on this machine already; this pins it.
@@ -84,7 +84,7 @@ Lint/format with `uvx ruff check .` and `uvx ruff format .` (config in `pyprojec
 | Service | Language | Owns |
 |---|---|---|
 | Bridge (deferred) | Go | Only if `form_automation/` needs one: hands Python's finished applications to the TypeScript form service. Thin — no pipeline sequencing, tracking writes, or review-gate emails. Not part of v1 until then. |
-| Content/logic service | Python | `sourcing/`, `matching/`, `tailoring/`, `tracking/`, `review_gate/` — internal modules calling each other directly. Hosts local LLM inference via Ollama, CPU-only — default model `qwen2.5:14b`, slow (~1 hour of generation per application) by accepted design. |
+| Content/logic service | Python | `sourcing/`, `matching/`, `tailoring/`, `tracking/`, `review_gate/` — internal modules calling each other directly. Hosts local LLM inference via Ollama, CPU-only — default model `qwen3:30b-a3b-instruct-2507-q4_K_M` (since 2026-12-22; `qwen2.5:14b` before), slow (up to ~1 hour of generation per application) by accepted design. |
 | Form service | TypeScript | `form_automation/` — browser automation for JS-heavy application forms. |
 
 The LLM is constrained to organizing/formatting content and answering form fields strictly from `source_of_truth/` — never inventing facts, same honesty principle as `CLAUDE.md`.

@@ -22,13 +22,13 @@ from tailoring.prompts.cover_letter import build_cover_letter_prompt
 from tailoring.prompts.resume import build_resume_prompt
 from tailoring.prompts.system_prompt import SYSTEM_PROMPT
 from tailoring.write.write import (
-    RESUME_JSON_SCHEMA,
     ParseResult,
     WriteError,
     WriteResult,
     application_answers_schema,
     cover_letter_schema,
     parse_application_answers,
+    resume_choice_schema,
     write_cover_letter,
     write_resume,
 )
@@ -191,19 +191,45 @@ async def generate(
     out.mkdir(parents=True, exist_ok=True)
     resume_path = str(out / f"{stem}_resume.pdf")
     cover_letter_path = str(out / f"{stem}_cover_letter.pdf")
+    # Run once: the same trimmed list feeds the prompt and the names the model
+    # may choose from, so it can't pick a project it was never shown. Not named
+    # `facts` -- that parameter holds every fact, which the application call
+    # below still needs.
+    resume_facts = fit_facts(
+        lambda fs: build_resume_prompt(fs, job_posting, profile["summary"]),
+        writing_facts,
+    )
+    # the projects and certifications the resume may show: the ones still in the
+    # prompt after matching and trimming (matching's ids are "project:<name>" and
+    # "certification:<name>"). No certification is fine -- the schema then leaves
+    # the field out.
+    project_names = [
+        f["doc_id"].removeprefix("project:")
+        for f in resume_facts
+        if f["doc_id"].startswith("project:")
+    ]
+    certification_names = [
+        f["doc_id"].removeprefix("certification:")
+        for f in resume_facts
+        if f["doc_id"].startswith("certification:")
+    ]
+    # nothing to choose from -- fail before the ~40 min resume call that
+    # couldn't succeed; returning here skips the cover letter too
+    if not project_names:
+        logger.warning("generate: no project among the facts kept for the resume")
+        result.resume = WriteResult(path=None, error=WriteError.NO_PROJECTS)
+        return result
 
-    # generate resume
+    # generate resume: the model only chooses (summary, which projects and
+    # certifications); write_resume() fills every fact in from profile.json
     response, error = await _call_llm(
         "resume",
         build_resume_prompt(
-            fit_facts(
-                lambda fs: build_resume_prompt(fs, job_posting, profile["summary"]),
-                writing_facts,
-            ),
+            resume_facts,
             job_posting,
             profile["summary"],
         ),
-        RESUME_JSON_SCHEMA,
+        resume_choice_schema(project_names, certification_names),
     )
     if error:
         result.resume = WriteResult(path=None, error=error)
@@ -211,7 +237,7 @@ async def generate(
     if response is None:
         return result
     try:
-        result.resume = await write_resume(response, personal, resume_path)
+        result.resume = await write_resume(response, profile, resume_path)
     except (PlaywrightError, PyPdfError):
         logger.exception("generate: rendering the resume failed")
         # a crashed render may have left a partial file behind

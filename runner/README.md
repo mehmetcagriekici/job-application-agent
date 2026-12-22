@@ -36,7 +36,7 @@ The run loop: calls every built module in order for one ATS (one run covering ev
 | `WriteError.OVERFLOW` | review (one-page overflow emails the user, later), next posting | skip | skip |
 | none | success | later: review gate, submit, `write_applied` | — |
 
-`write_excluded` runs only when `not dry_run and error in CONTENT_FAILURES` — those four errors are exactly `ExclusionReason`'s names, so the lookup can't fail; without the second condition an overflow or infrastructure failure raised `KeyError` (and would have excluded a posting that only failed because Ollama was down). `GenerationSkip.reason` is tailoring's `WriteError`, not a runner Enum, and there's no outcome field — it follows from the reason.
+`write_excluded` runs only when `not dry_run and error in CONTENT_FAILURES` — those five errors are exactly `ExclusionReason`'s names (besides `USER_REJECTED`), so the lookup can't fail; without the second condition an overflow or infrastructure failure raised `KeyError` (and would have excluded a posting that only failed because Ollama was down). `GenerationSkip.reason` is tailoring's `WriteError`, not a runner Enum, and there's no outcome field — it follows from the reason.
 
 Undecided: `UNANSWERED` / `ANSWER_TOO_LONG` (form answers — can't occur while `questions` is `[]`).
 

@@ -47,12 +47,14 @@ class WriteError(Enum):
     LLM_FAILURE = "llm_failure"
     UNANSWERED = "unanswered"
     ANSWER_TOO_LONG = "answer_too_long"
-    # the prompt might not fit Ollama's context window (llm.client.PromptTooLongError),
-    # caught before anything was sent -- a caller constructs this, like LLM_FAILURE
     PROMPT_TOO_LONG = "prompt_too_long"
-    # the model hit NUM_PREDICT before finishing (llm.client.OutputTooLongError)
-    # -- a caller constructs this, like LLM_FAILURE
     OUTPUT_TOO_LONG = "output_too_long"
+    # no project fact survived matching and fit_facts() trimming, so the resume
+    # has nothing to choose from (decided 2026-12-18) -- generate() checks this
+    # before the resume call and constructs it itself, like PROMPT_TOO_LONG; the
+    # model never runs. A content failure: the posting is excluded, and the
+    # exclusion records show postings no current project matches
+    NO_PROJECTS = "no_projects"
 
 
 # How a failure affects the posting (decided 2026-10-07). Content failures are
@@ -72,6 +74,8 @@ CONTENT_FAILURES = frozenset(
         # as an infrastructure failure it would stop every future run from the
         # top of the ranking
         WriteError.OUTPUT_TOO_LONG,
+        # the same facts would match the same (no) projects on every run
+        WriteError.NO_PROJECTS,
     }
 )
 INFRASTRUCTURE_FAILURES = frozenset({WriteError.LLM_FAILURE, WriteError.RENDER_FAILURE})
@@ -173,9 +177,10 @@ def _ensure_scheme(url: str) -> str:
 _env.filters["ensure_scheme"] = _ensure_scheme
 
 
-# Mirrors RESUME_SCHEMA in prompts/resume.py — validates the LLM's JSON
-# response before it reaches the template, instead of a raw KeyError/TypeError
-# surfacing from inside Jinja rendering on a malformed field.
+# What the resume template renders. Built by write_resume() from profile.json
+# (decided 2026-12-17: the model only chooses, code writes every fact) and
+# validated like any other input, so a malformed profile entry fails here, not
+# as a raw KeyError/TypeError from inside Jinja rendering.
 class Project(BaseModel):
     name: RequiredText
     dates: RequiredText
@@ -198,6 +203,33 @@ class Resume(BaseModel):
     skills: dict[str, list[RequiredText]]
     projects: list[Project]
     certifications: list[Certification] = []
+
+
+# what the model writes: its choices, plus the one free-text field
+class ResumeChoice(BaseModel):
+    summary: RequiredText
+    # project names, most relevant first -- limited to an enum per call
+    projects: list[str]
+    # left out of the schema when none matched -- this default fills it in
+    certifications: list[str] = []
+
+
+def resume_choice_schema(project_names: list[str],
+                         certification_names: list[str],
+                         max_items: int = 3) -> dict:
+    schema = copy.deepcopy(ResumeChoice.model_json_schema())
+    # constrained decoding can only produce these exact strings
+    schema["properties"]["projects"]["items"]["enum"] = project_names
+    schema["properties"]["projects"]["maxItems"] = max_items
+    # at least one: generate() only calls the model when a project matched
+    schema["properties"]["projects"]["minItems"] = 1
+    if certification_names:
+        schema["properties"]["certifications"]["items"]["enum"] = certification_names
+    else:
+        # an empty enum has no valid value, and Ollama may refuse the schema --
+        # an LLM_FAILURE, which stops the whole run
+        del schema["properties"]["certifications"]
+    return schema
 
 
 # Mirrors COVER_LETTER_SCHEMA in prompts/cover_letter.py.
@@ -231,9 +263,6 @@ class CoverLetter(BaseModel):
 # JSON schemas for Ollama structured outputs (llm/client.py's response_schema):
 # the same models that validate a response also constrain its generation, so
 # the two can't drift apart.
-RESUME_JSON_SCHEMA = Resume.model_json_schema()
-
-
 # The cover letter draft's schema, built per call: stack_gap exists only when
 # the posting quoted a years requirement for it to address -- otherwise the
 # model has no field to put a gap in at all.
@@ -328,13 +357,17 @@ async def _render_to_pdf(
 
 async def write_resume(
     llm_response: str,
-    personal: dict,
+    profile: dict,
     output_path: str,
 ) -> WriteResult:
-    """llm_response: the resume call's raw JSON string (RESUME_SCHEMA, see prompts/resume.py).
-    personal: profile.json's "personal" block (name/email/phone/location/github/linkedin)."""
+    """llm_response: the resume call's raw JSON string, a ResumeChoice (see
+    resume_choice_schema()): the summary plus the names of the projects and
+    certifications to show, most relevant first.
+    profile: profile.json. The model only chose -- every project's dates, tech,
+    description, bullets, status and repo, every certification's details and the
+    whole skills list are copied from here, word for word."""
     try:
-        resume = Resume.model_validate(json.loads(llm_response))
+        choice = ResumeChoice.model_validate(json.loads(llm_response))
     except json.JSONDecodeError as e:
         logger.warning("write_resume: invalid JSON: %s", e)
         return WriteResult(path=None, error=WriteError.INVALID_JSON)
@@ -342,6 +375,45 @@ async def write_resume(
         logger.warning("write_resume: schema validation failed: %s", e)
         return WriteResult(path=None, error=WriteError.VALIDATION_ERROR)
 
+    # The enum only allows real names; these guard against a model or Ollama
+    # version that doesn't honor it. dict.fromkeys drops repeats, keeping order.
+    profile_projects = {p["name"]: p for p in profile["projects"]}
+    projects = []
+    for name in dict.fromkeys(choice.projects):
+        p = profile_projects.get(name)
+        if p is None:
+            logger.warning("write_resume: skipping unknown project %r", name)
+            continue
+        projects.append(
+            Project(
+                name=p["name"],
+                dates=p["dates"],
+                tech=", ".join(p["stack"]),
+                description=p["description"],
+                bullets=p["bullets"],
+                status=p.get("status"),
+                repo=p.get("repo"),
+            )
+        )
+    if not projects:
+        logger.warning("write_resume: no known project chosen")
+        return WriteResult(path=None, error=WriteError.VALIDATION_ERROR)
+
+    profile_certifications = {c["name"]: c for c in profile.get("certifications", [])}
+    certifications = []
+    for name in dict.fromkeys(choice.certifications):
+        c = profile_certifications.get(name)
+        if c is None:
+            logger.warning("write_resume: skipping unknown certification %r", name)
+            continue
+        certifications.append(Certification.model_validate(c))
+
+    resume = Resume(
+        summary=choice.summary,
+        skills=profile["skills"],
+        projects=projects,
+        certifications=certifications,
+    )
     skills_grouped = [
         (_category_label(category), items) for category, items in resume.skills.items()
     ]
@@ -349,7 +421,7 @@ async def write_resume(
     template = _env.get_template("resume.html")
     html_content = template.render(
         resume=resume,
-        personal=personal,
+        personal=profile["personal"],
         skills_grouped=skills_grouped,
         margin_mm=MARGIN_MM,
         base_font_pt=BASE_FONT_PT,
