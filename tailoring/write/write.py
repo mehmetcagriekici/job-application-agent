@@ -239,11 +239,10 @@ def resume_choice_schema(project_names: list[str],
 # user's own known-gaps.json `text`, word for word), and the closing. Left to
 # the model, those slots drew genre filler ("I am excited to apply...") and,
 # once, an instruction from the gaps file copied into a letter. Field order is
-# generation order under Ollama's constrained decoding.
+# generation order under Ollama's constrained decoding. No `why` since
+# 2026-12-22: in every run it turned the posting's wording into claims about
+# the candidate, so the letter goes from the opening sentence to `experience`.
 class CoverLetterDraft(BaseModel):
-    # 1-2 sentences continuing the code-written opening: why this role,
-    # linking a specific fact to a specific requirement
-    why: RequiredText
     experience: RequiredText
     # one sentence naming a narrower, stack-specific experience gap for the
     # posting's quoted requirement -- only allowed (in the schema) when one
@@ -273,7 +272,7 @@ def cover_letter_schema(stack_gap_allowed: bool) -> dict:
     return schema
 
 
-# The one sentence of the opening that code writes; the model's `why` follows.
+# The letter's whole opening paragraph, one sentence, written by code.
 def opening_sentence(role: str | None, company: str | None) -> str:
     if role and company:
         return f"I'm applying for the {role} role at {company}."
@@ -545,7 +544,7 @@ async def write_cover_letter(
         if wants_stack_gap and draft.stack_gap is not None:
             gap_sentences.append(draft.stack_gap)
     letter = CoverLetter(
-        opening=f"{opening_sentence(role, company)} {draft.why}",
+        opening=opening_sentence(role, company),
         experience=draft.experience,
         gaps=" ".join(gap_sentences) or None,
         closing=CLOSING,
