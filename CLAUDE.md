@@ -22,7 +22,7 @@
 | Which known gaps a letter raises | `tailoring/gaps/README.md` |
 | Failure types (content vs. infrastructure) | `tailoring/write/README.md` |
 | Application/exclusion records, dedup, file lifecycle | `tracking/README.md` |
-| Application Controller, review email, approve/reject links | `review_gate/README.md` |
+| Application Controller, what happens to flagged applications | `review_gate/README.md` |
 | Form filling and submission | `form_automation/README.md` |
 | The run loop's code: `run()`'s parameters, dry run, generation outcomes | `runner/README.md` |
 
@@ -250,14 +250,17 @@ Dates are when a decision was made; where a later entry supersedes an earlier on
 - `business` added to `preferences.json`'s title `exclude` (the user) to keep sales roles out. Side effect, told to the user: SumUp "Senior Backend Engineer (Golang) - Business Account" is excluded too; "business developer" would be narrower.
 - **The user won't review applications by hand: the app should run in the background without bothering them at all.** Rejected: a first version where the user approves every application before submission (Claude's suggestion, to skip the Controller's email machinery). This conflicts with the review gate as designed (07-20: permanent; 10-08: every failed check, one-page overflows and override-list matches email the user) — see Open questions.
 
+**2026-12-23 — flagged applications are not sent; the log is the review**
+- **A flagged application is never sent, and the user is never asked** (the user): the user reads the logs after closing a run of several hours. Supersedes the review email (07-20/10-08): no approve/reject links, no confirm page, no Cloudflare Tunnel or domain, no dedicated Gmail account; "unanswered defaults to reject" becomes "flagged = not sent". The Controller's checks stay — they now decide send or don't send. The same for a cover letter over one page (the resume shrinks itself). The user's explicit reject (`USER_REJECTED`) has no path any more. **A flagged posting is excluded for good** (an exclusion record, like a content failure); it comes back only when the user deletes its record in `tracking/records/` — e.g. after a fix they expect to solve it. Docs brought in line the same day (no review email anywhere; `review_gate/README.md` rewritten). `review_gate/README.md` to be rewritten once settled.
+- **No senior positions** (the user). Senior roles ranked highest on every ATS (`BACKLOG.md`); today 34 of 53 titles past the title filter carry senior/sr/staff/principal/lead. `senior`, `sr`, `staff`, `principal`, `lead` added to the title `exclude` (the user; whole-word, case-insensitive — "Team Lead" excluded, "Leadership" not).
+
 ## Open questions
 
-- **Review gate vs. "never bother me" (2026-12-23):** the 07-20/10-08 design routes every flagged application (name check, unsupported sentence, relevance, override list) and every one-page overflow to an email the user must answer, defaulting to reject. The user now wants no interaction at all. Undecided: what happens to a flagged application — skipped without telling (a silent non-submission), submitted anyway, or a rare email only for some cases. Settle before building `review_gate/` or `form_automation/`.
 
-- **`review_gate/`** — designed 2026-10-08 (see `review_gate/README.md`), not built. No longer the fix for `BACKLOG.md`'s FIX NOW item (2026-10-13). The 12-16 dry run's invented technologies are what its name check catches; Claude proposed building it next, not yet decided by the user.
+- **Override list** — designed 10-08 to force review; with no review it has nothing to force. Probably redundant (`enabled: false` in `companies.json`, title `exclude`); drop or repurpose — the user's call.
+- **`review_gate/`** — designed 2026-10-08, flagged = not sent since 12-23 (see `review_gate/README.md`), not built. No longer the fix for `BACKLOG.md`'s FIX NOW item (2026-10-13). The 12-16 dry run's invented technologies are what its name check catches; Claude proposed building it next, not yet decided by the user.
 - **Next steps proposed (12-16), in order:** a log line for successful generations; sourcing every ATS in one run, ranked together; `review_gate/`; the Dockerfile (Ollama on the host, `source_of_truth/`, `tracking/records/`, `runner/output/` mounted); `form_automation/` last.
 - **Form-answers call** has never run at 14B or Qwen3; first real exercise when `form_automation/` supplies questions.
 - **Fixtures** still use the old shape with `requirements` lists; move them to the normalized shape, then recalibrate — on real postings now that all three adapters exist. Since the title check (12-03), the minimum of 5 fit facts rejects some clear fits (GetYourGuide backend SE at 4).
 - **`projects-detail.json`** has no entry for Message Notification Router (user to write).
-- **Domain** for the Cloudflare Tunnel isn't registered yet.
 - **Dedup's company + title key never expires and merges separate same-title openings** (59 of 555 in the 12-09 live run): one application per company + title, ever. Fine for v1; revisit if it drops postings the user wanted. Which copy is kept is sourcing's order, not a location preference.

@@ -28,9 +28,9 @@ Runs on a candidate profile in `source_of_truth/` (git-ignored). The repository 
 - **Hybrid Search** (`matching/`) — deterministic fit-scoring, no LLM.
 - **Application Generator** (`tailoring/`) — takes matched postings in rank order (most facts above the matching threshold first) until the run's cap is reached; generates the resume, cover letter, and free-text answers.
 - **Application Controller** (`review_gate/`) — a code check (no invented names) and then a second LLM check the Generator's output for honesty (traceable to `source_of_truth/`) and relevance (addresses the posting); any failure on either routes to human review.
-- **Application API** (`form_automation/`, TypeScript; how Python hands it applications — likely a thin Go bridge — is designed together with it) — submits, firing only once the Controller or the user approves.
+- **Application API** (`form_automation/`, TypeScript; how Python hands it applications — likely a thin Go bridge — is designed together with it) — submits, only when every Controller check passes. Nobody approves anything by hand (2026-12-23).
 
-A duplicate check against `tracking/` runs right after sourcing, before matching, so a posting already applied to — or permanently excluded after a failure or rejection — never burns a match/generate cycle.
+A duplicate check against `tracking/` runs right after sourcing, before matching, so a posting already applied to — or permanently excluded after a failure or a failed check — never burns a match/generate cycle.
 
 ## Deployment model
 
@@ -42,22 +42,21 @@ v1 runs as **one Docker container** on the user's own machine, for hours at a ti
 
 **Goal:** not every possible job, but the best-matching ones — 10–50 applications a week.
 
-1. **Start.** `python -m runner` with a run duration and an application cap. Python owns the whole loop; once `form_automation/` exists, each approved application is handed to it and its result comes back, so the runner can count submissions.
+1. **Start.** `python -m runner` with a run duration and an application cap. Python owns the whole loop; once `form_automation/` exists, each application that passes the checks is handed to it and its result comes back, so the runner can count submissions.
 2. **Fetch once.** Every enabled company board, fetched once — no re-fetching mid-run; at ~1 hour of generation per application, discovery isn't the bottleneck (`sourcing/`).
 3. **Filter.** Drop postings older than 30 days, and postings `tracking/` already holds — applied to, or permanently excluded.
 4. **Match and rank.** `matching/` decides pass/fail; passing postings are ranked by `matching_fact_count`, ties broken by newest `posted_at` first, then by id.
-5. **Generate, top down.** `tailoring/` generates for the highest-ranked posting, `review_gate/` checks it, then it's submitted or routed to the user's review. Repeat until the **submitted-application cap** (reviews don't count until approved and submitted) or the run-duration is reached.
+5. **Generate, top down.** `tailoring/` generates for the highest-ranked posting, `review_gate/` checks it, then it's submitted if every check passes, and not sent otherwise. Repeat until the **submitted-application cap** or the run-duration is reached.
 6. **What happens to each posting:**
    - **Submitted** → a full application record in `tracking/` (with the generated text).
-   - **Content failure** (bad model output for this posting, a prompt or output too long) or **the user's explicit reject** → a permanent exclusion record in `tracking/`; it never comes back. A failed Controller check never excludes by itself — it routes to the user's review.
+   - **Content failure** (bad model output for this posting, a prompt or output too long, no matched project), **a failed Controller check**, or **a cover letter over one page** → not sent, a permanent exclusion record in `tracking/` with the reason, and a log line saying why. It comes back only if the user deletes its record (e.g. after a fix they expect to solve it).
    - **Infrastructure failure** (Ollama down or timing out, Chromium crashing) → no record, and **the run stops**; the posting comes back next run. See `tailoring/write/README.md` for which error is which.
-   - **Review unanswered at run end** (Controller review or one-page overflow) → not submitted, no record; it comes back next run with a fresh email.
    - **Matched but not reached** → no record; re-ranked next run.
 
    Just before submitting, `tracking/` is checked again for the same company + role — generation takes about an hour, and the same role may have been applied to in the meantime (under another ATS's posting id).
 7. **End-of-run report**, for the user to read at their own pace: submitted, matched-but-not-submitted, skipped and errors — specifically stale postings, boards that failed to fetch (with the error), postings that couldn't be normalized, exclusions written (with reason), and reviews that timed out.
 
-**Review notifications:** email, via a dedicated Gmail account, fired immediately when something routes to review — the full generated package inline plus why it was flagged, with approve/reject links behind a one-tap confirm page reachable via a Cloudflare Tunnel. Details in `review_gate/README.md`.
+**No notifications (decided 2026-12-23):** the app runs in the background and never asks the user anything. The run's log is the review: the user reads it after closing a run of several hours. A flagged application isn't sent; its exclusion record and log line say why. Details in `review_gate/README.md`.
 
 ## Python service setup
 

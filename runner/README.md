@@ -23,7 +23,7 @@ The run loop: calls every built module in order for one ATS (one run covering ev
 - `run_duration` — seconds.
 - `application_cap` — submitted applications; unused until there's a submitter.
 - `generate_limit` — `generate()` attempts, any outcome. Separate from `application_cap`, which stays about submissions.
-- `dry_run` — `True`: **nothing the run does outlives it** — no tracking records (and later no submissions or emails); only the PDFs and the report. `False` before `form_automation/`: content failures write real exclusion records; successes can't be submitted and get no record.
+- `dry_run` — `True`: **nothing the run does outlives it** — no tracking records (and later no submissions); only the PDFs and the report. `False` before `form_automation/`: content failures write real exclusion records; successes can't be submitted and get no record.
 
 ## Outcome of one generation
 
@@ -33,7 +33,7 @@ The run loop: calls every built module in order for one ATS (one run covering ev
 |---|---|---|---|
 | in `INFRASTRUCTURE_FAILURES` | end the run: raise `InfrastructureError` (message + `.reason`) | no record | no record |
 | in `CONTENT_FAILURES` | exclude, next posting | `write_excluded(post, ExclusionReason[error.name])` + skip | skip only |
-| `WriteError.OVERFLOW` | review (one-page overflow emails the user, later), next posting | skip | skip |
+| `WriteError.OVERFLOW` | not sent, next posting (an exclusion record once the checks are built — decided 2026-12-23; today only a skip) | skip | skip |
 | none | success | later: review gate, submit, `write_applied` | — |
 
 `write_excluded` runs only when `not dry_run and error in CONTENT_FAILURES` — those five errors are exactly `ExclusionReason`'s names (besides `USER_REJECTED`), so the lookup can't fail; without the second condition an overflow or infrastructure failure raised `KeyError` (and would have excluded a posting that only failed because Ollama was down). `GenerationSkip.reason` is tailoring's `WriteError`, not a runner Enum, and there's no outcome field — it follows from the reason.
