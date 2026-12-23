@@ -17,10 +17,13 @@ from ._shared import escape_untrusted, format_facts, format_posting
 # frontend and backend"), and stack_gap negating the posting's requirement
 # ("not ... for more than three years", implying some years). Project-by-project
 # sentences stayed faithful -- so "experience" is limited to those, and
-# stack_gap is told what to state instead of what to avoid.
+# stack_gap is told what to state instead of what to avoid. Everything is asked
+# for in the first person (2026-12-23): the prompt calls the user "the
+# candidate", and a stack_gap once came out as "The candidate has no project
+# experience with Kotlin or React..." in a first-person letter.
 COVER_LETTER_SCHEMA = """{
   "experience": "1-2 short paragraphs about specific projects from the facts: what each one is and does, with only the technologies its own fact lists; no sentence summing up the candidate's overall skills or stack",
-  "stack_gap": "ONE sentence stating what the facts show about the candidate's work with the stack named in the quoted requirement (which project used it, or that none did) -- no number of years, and not the requirement restated or negated; omit if the requirement names no specific language, framework or stack"
+  "stack_gap": "ONE sentence, in the first person, stating what the facts show about my work with the stack named in the quoted requirement (which of my projects used it, or that none did) -- no number of years, and not the requirement restated or negated; omit if the requirement names no specific language, framework or stack"
 }"""
 
 # same shape minus stack_gap: used when the posting quoted no years requirement
@@ -47,7 +50,7 @@ def build_cover_letter_prompt(facts: list[dict], job_posting: Posting, gaps: lis
 {quoted}
 </years_requirements>
 
-The candidate doesn't meet the years requirement(s) above; a separate paragraph already says so in general terms. If a requirement names a specific language, framework or stack, write "stack_gap": one plain sentence stating what the facts show about the candidate's work with that stack -- which project used it, or that no project did. State it as a fact about the candidate's projects; don't restate or negate the requirement ("I haven't done X for more than three years" implies some years), and don't mention any number of years. If no requirement names one, omit "stack_gap"."""
+The candidate doesn't meet the years requirement(s) above; a separate paragraph already says so in general terms. If a requirement names a specific language, framework or stack, write "stack_gap": one plain sentence, in the first person ("I", "my"), stating what the facts show about the candidate's work with that stack -- which project used it, or that no project did (e.g. "None of my projects has used Kotlin."). State it as a fact about the candidate's projects; don't restate or negate the requirement ("I haven't done X for more than three years" implies some years), and don't mention any number of years. If no requirement names one, omit "stack_gap"."""
         schema = COVER_LETTER_SCHEMA
     else:
         stack_section = ""
@@ -73,6 +76,8 @@ The job posting describes the job, not the candidate. Everything "experience" sa
 - Never make a claim stronger than its fact: no "extensive", "strong", "solid", "deep", "expert", "experienced", "proven", "production" or "years of" unless a fact says exactly that. Keep every qualifier a fact carries ("experimental", "prototype", "in progress").
 - Do not invent numbers, percentages, or outcomes (e.g. performance gains, user counts, cost savings) that aren't present in the facts.
 - "experience" doesn't mention the candidate's gaps (experience, degree, GPA, visa) -- they're handled separately.
+
+Write as the candidate, in the first person ("I built...", "my projects"), in every field: this text goes into the candidate's own letter, so never write "the candidate".
 
 Match the tone of the posting where the posting itself is direct, rather than defaulting to formal boilerplate. No generic filler ("I am excited to...", "passion for...", "I believe my skills align well..."). Keep it short: the whole letter has to fit on one page.
 

@@ -205,9 +205,11 @@ class Resume(BaseModel):
     certifications: list[Certification] = []
 
 
-# what the model writes: its choices, plus the one free-text field
+# What the model writes: only its choices, no free text. The summary is the
+# candidate's own profile.json summary, word for word (2026-12-22): a
+# model-written summary once never closed its string -- 2,048 tokens of
+# motivation in the posting's own words, OUTPUT_TOO_LONG.
 class ResumeChoice(BaseModel):
-    summary: RequiredText
     # project names, most relevant first -- limited to an enum per call
     projects: list[str]
     # left out of the schema when none matched -- this default fills it in
@@ -363,11 +365,11 @@ async def write_resume(
     output_path: str,
 ) -> WriteResult:
     """llm_response: the resume call's raw JSON string, a ResumeChoice (see
-    resume_choice_schema()): the summary plus the names of the projects and
-    certifications to show, most relevant first.
-    profile: profile.json. The model only chose -- every project's dates, tech,
-    description, bullets, status and repo, every certification's details and the
-    whole skills list are copied from here, word for word."""
+    resume_choice_schema()): the names of the projects and certifications to
+    show, most relevant first.
+    profile: profile.json. The model only chose -- the summary, every project's
+    dates, tech, description, bullets, status and repo, every certification's
+    details and the whole skills list are copied from here, word for word."""
     try:
         choice = ResumeChoice.model_validate(json.loads(llm_response))
     except json.JSONDecodeError as e:
@@ -427,7 +429,7 @@ async def write_resume(
     template = _env.get_template("resume.html")
     for i, (count, max_bullets) in enumerate(tries):
         resume = Resume(
-            summary=choice.summary,
+            summary=profile["summary"],
             skills=profile["skills"],
             projects=[
                 p.model_copy(update={"bullets": p.bullets[:max_bullets]})

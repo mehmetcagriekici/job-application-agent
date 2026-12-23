@@ -196,7 +196,7 @@ async def generate(
     # `facts` -- that parameter holds every fact, which the application call
     # below still needs.
     resume_facts = fit_facts(
-        lambda fs: build_resume_prompt(fs, job_posting, profile["summary"]),
+        lambda fs: build_resume_prompt(fs, job_posting),
         writing_facts,
     )
     # the projects and certifications the resume may show: the ones still in the
@@ -220,15 +220,11 @@ async def generate(
         result.resume = WriteResult(path=None, error=WriteError.NO_PROJECTS)
         return result
 
-    # generate resume: the model only chooses (summary, which projects and
-    # certifications); write_resume() fills every fact in from profile.json
+    # generate resume: the model only chooses which projects and certifications;
+    # write_resume() fills everything else in from profile.json, summary included
     response, error = await _call_llm(
         "resume",
-        build_resume_prompt(
-            resume_facts,
-            job_posting,
-            profile["summary"],
-        ),
+        build_resume_prompt(resume_facts, job_posting),
         resume_choice_schema(project_names, certification_names),
     )
     if error:
