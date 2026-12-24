@@ -24,10 +24,6 @@ The honesty check starts with a **deterministic check in code**: any technology 
 - **Relevance:** one yes/no per application with a one-line reason (does the application — the projects chosen and the `experience` paragraph — actually connect to the posting? Designed around the letter's `why`, dropped 2026-12-22) — it can't be checked by quote; a "no" means not sent.
 - **Order:** the name check runs first; if it already flagged something, the LLM check is skipped (the application won't be sent anyway, so the ~15 minutes would be wasted). Considered and not chosen: a second LLM judging the whole output (the same kind of model judging prose, ~15 min more per application), and having the model list each claim with its supporting fact (it wouldn't list its own fabrications).
 
-## Override list (decided 2026-10-08; open since 2026-12-23)
-
-Designed as a hand-maintained JSON file forcing review for certain companies or title words, with a note shown in the review email. With no review any more it has nothing to force. Probably redundant: a company can already be left out with `enabled: false` in `../sourcing/companies.json`, and title words with `exclude` in `preferences.json`'s `title_preferences` (which is how senior roles are kept out since 2026-12-23). Undecided — see `../CLAUDE.md`.
-
 ## What live runs say the Controller must catch
 
 Four live runs of `tailoring/` against local Ollama (2026-08-05 and 2026-09-30, 7B model) produced output that passed every structural check — valid JSON, schema-valid, one page — but was not honest. Fixed upstream since: invented company names (a context-window truncation), placeholder form-answer keys, visa/GPA gaps raised unasked (now decided in code). Still seen on the last 7B run, and exactly the Controller's job:

@@ -257,10 +257,10 @@ Dates are when a decision was made; where a later entry supersedes an earlier on
 **2026-12-24 — review-email leftovers cleaned up; unanswered form fields excluded**
 - Wording and comments across the READMEs and `tailoring/`, `runner/` code brought in line with "flagged = not sent, excluded, the log is the review" (the user's list). `USER_REJECTED` removed from `ExclusionReason` (no record used it; nothing can write it any more).
 - **A form answer that's `UNANSWERED` ("not provided") or `ANSWER_TOO_LONG` (over the field's `max_length`) is treated like a failed check** (the user): not sent, a permanent exclusion record, a log line naming the field. Rejected: not sent but no record, so a later generation could try again. Not wired yet (the form-answers call only runs once `form_automation/` supplies questions).
+- **Override list dropped** (the user) — supersedes 10-08. It forced a review for chosen companies or title words, and there's no review any more. Rejected: repurposing it as a "never apply" list — `enabled: false` in `companies.json` already leaves a company out, and the title `exclude` a kind of role.
 
 ## Open questions
 
-- **Override list** — designed 10-08 to force review; with no review it has nothing to force. Probably redundant (`enabled: false` in `companies.json`, title `exclude`); drop or repurpose — the user's call.
 - **`review_gate/`** — designed 2026-10-08, flagged = not sent since 12-23 (see `review_gate/README.md`), not built. No longer the fix for `BACKLOG.md`'s FIX NOW item (2026-10-13). The 12-16 dry run's invented technologies are what its name check catches; Claude proposed building it next, not yet decided by the user.
 - **Next steps proposed (12-16), in order:** a log line for successful generations; sourcing every ATS in one run, ranked together; `review_gate/`; the Dockerfile (Ollama on the host, `source_of_truth/`, `tracking/records/`, `runner/output/` mounted); `form_automation/` last.
 - **Form-answers call** has never run at 14B or Qwen3; first real exercise when `form_automation/` supplies questions.
