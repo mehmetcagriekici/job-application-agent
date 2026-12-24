@@ -2,7 +2,7 @@
 
 Decides, in plain code and before any LLM call, which of `source_of_truth/known-gaps.json`'s gaps a cover letter raises for a given posting. **A gap is raised only if the posting asks for the thing it's missing** (decided 2026-09-30, see `../../CLAUDE.md`) — the 7B model misapplied these rules about half the time when it judged them itself (visa raised for a remote role, GPA volunteered unasked).
 
-`decide_gaps(job_posting, known_gaps) -> list[GapDecision]` returns one `GapDecision(gap, applies, reason, fact, text, guidance, requirements)` per known gap. `reason` names the rule and the matched text (for the review email / `review_gate/`). `text` is the gap's finished letter sentences from `known-gaps.json` — inserted into the cover letter word for word by code — and `guidance` its instructions, which never go into a letter. `requirements` quotes the posting's own years-of-experience lines verbatim, so the model can write one sentence naming the narrower stack-specific gap ("3+ years … TypeScript").
+`decide_gaps(job_posting, known_gaps) -> list[GapDecision]` returns one `GapDecision(gap, applies, reason, fact, text, guidance, requirements)` per known gap. `reason` names the rule and the matched text (for the log and `review_gate/`). `text` is the gap's finished letter sentences from `known-gaps.json` — inserted into the cover letter word for word by code — and `guidance` its instructions, which never go into a letter. `requirements` quotes the posting's own years-of-experience lines verbatim, so the model can write one sentence naming the narrower stack-specific gap ("3+ years … TypeScript").
 
 ## Rules (keyword checks over the posting's text)
 

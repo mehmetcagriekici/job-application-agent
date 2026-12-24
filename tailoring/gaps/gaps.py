@@ -17,7 +17,7 @@ from sourcing.custom_types.posting import Posting
 class GapDecision:
     gap: str
     applies: bool
-    # which rule fired and on what text -- for the review email / review_gate/
+    # which rule fired and on what text -- for the log and review_gate/
     reason: str
     fact: str
     # known-gaps.json's finished sentences for the letter -- inserted word for

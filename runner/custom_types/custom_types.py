@@ -12,7 +12,7 @@ from tailoring.write.write import WriteError
 class GenerationSkip(TypedDict):
     what: str  # "skipping post {id}"
     reason: WriteError
-    detail: str  # e.g. "would exclude", "excluded", "needs review: one-page overflow"
+    detail: str  # e.g. "resume failed", "cover letter failed"
 
 
 # Raised by run() when generate() hits an infrastructure failure (Ollama down

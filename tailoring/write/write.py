@@ -22,14 +22,15 @@ class WriteError(Enum):
     to act on) — this includes a "not provided" placeholder in a required
     resume/cover-letter field, and application answers whose keys don't match
     the questions asked. OVERFLOW is specific to write_resume()/write_cover_letter():
-    real content that's too long and must route to the user for approve/reject
-    (see ../README.md) — the result still carries the parsed
-    content and the rendered file's path, for the review email and tracking/.
+    real content that's too long; the application isn't sent (2026-12-23, see
+    ../README.md) — the result still carries the parsed
+    content and the rendered file's path, for the log and tracking/.
     parse_application_answers() never produces it, since there's no page to
     overflow. UNANSWERED/ANSWER_TOO_LONG are its counterparts: real answers exist
     (returned alongside the error) but at least one says "not provided" or is
-    over the question's max_length, so the application needs human review
-    before anything is submitted. RENDER_FAILURE is an
+    over the question's max_length, so the application isn't sent: like a failed
+    review_gate/ check, it gets a permanent exclusion record and a log line
+    naming the field (2026-12-24; not wired yet). RENDER_FAILURE is an
     infrastructure failure during rendering itself (Playwright/Chromium, or an
     unreadable output PDF) — not raised by write.py, which doesn't catch these;
     a caller that does catch playwright.async_api.Error / pypdf.errors.PyPdfError
@@ -64,7 +65,9 @@ class WriteError(Enum):
 # timing out, Chromium crashing): the posting itself is fine and comes back
 # next run, and a runner should stop the run rather than keep failing through
 # its best-ranked postings. OVERFLOW/UNANSWERED/ANSWER_TOO_LONG are neither --
-# real content that routes to the user's review.
+# real content. An overflowing application isn't sent (2026-12-23; its exclusion
+# record comes with review_gate/'s checks), and neither is an application with
+# UNANSWERED/ANSWER_TOO_LONG answers (excluded the same way, 2026-12-24).
 CONTENT_FAILURES = frozenset(
     {
         WriteError.INVALID_JSON,
@@ -83,7 +86,7 @@ INFRASTRUCTURE_FAILURES = frozenset({WriteError.LLM_FAILURE, WriteError.RENDER_F
 
 # content is the parsed Resume/CoverLetter whenever the LLM response parsed and
 # validated — including on OVERFLOW, where path also points at the rendered
-# (too-long) file. The review email and tracking/ need the full text, and the
+# (too-long) file. tracking/ needs the full text, and the
 # on-disk PDF is deleted once the application concludes (../../tracking/README.md), so
 # the text can't be recovered from the file later.
 @dataclass
@@ -93,8 +96,8 @@ class WriteResult:
     content: "Resume | CoverLetter | None" = None
 
 
-# flagged: per-field reason for UNANSWERED/ANSWER_TOO_LONG, so the review email
-# can point at the exact questions that need attention.
+# flagged: per-field reason for UNANSWERED/ANSWER_TOO_LONG, so the log can
+# point at the exact questions that need attention.
 @dataclass
 class ParseResult:
     answers: dict[str, str] | None
@@ -253,7 +256,7 @@ class CoverLetterDraft(BaseModel):
 
 
 # The letter as sent -- assembled from code-written parts and the draft. Kept
-# as WriteResult.content, so the review email and tracking/ get the full text.
+# as WriteResult.content, so tracking/ gets the full text.
 class CoverLetter(BaseModel):
     opening: str
     experience: str
@@ -345,11 +348,11 @@ async def _render_to_pdf(
     page_count = len(PdfReader(output_path).pages)
     if page_count != 1:
         # One page is a hard constraint (../README.md) — an
-        # overflow must route to the user for review, never ship or auto-retry
-        # the model. (write_resume() re-renders with fewer of the profile's own
-        # bullets/projects first, warn=False, and only its last try counts.)
-        # That routing (email + approve/reject) isn't built yet. The path is
-        # still returned: the file stays on disk until the user answers.
+        # overflowing application is never sent (2026-12-23), and the model is
+        # never auto-retried. (write_resume() re-renders with fewer of the
+        # profile's own bullets/projects first, warn=False, and only its last
+        # try counts.) Its exclusion record comes with review_gate/'s checks;
+        # today the runner only logs it as a skip. The path is still returned.
         if warn:
             logger.warning(
                 "write: %s rendered to %d pages, expected exactly 1", output_path, page_count

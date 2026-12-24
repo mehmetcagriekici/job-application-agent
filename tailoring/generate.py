@@ -45,7 +45,7 @@ class GenerateResult:
     cover_letter: WriteResult | None = None
     application: ParseResult | None = None
     # every known gap's applies/doesn't-apply decision and why (gaps/gaps.py),
-    # for the review email and review_gate/ -- set before any LLM call
+    # for the log and review_gate/ -- set before any LLM call
     gap_decisions: list[GapDecision] = field(default_factory=list)
 
 
@@ -53,7 +53,7 @@ class GenerateResult:
 # retries (see write/README.md) -- so the application is dead, and spending
 # the single Ollama slot on its remaining calls would only delay every other
 # posting queued behind it. OVERFLOW is deliberately not here: that content is
-# real and goes to the user for approve/reject, so generation continues. (For
+# real, so generation continues -- the application just isn't sent. (For
 # what each failure means for the posting afterwards -- excluded or retried
 # next run -- see write.py's CONTENT_FAILURES / INFRASTRUCTURE_FAILURES.)
 _BROKEN_RESPONSE = (WriteError.INVALID_JSON, WriteError.VALIDATION_ERROR)

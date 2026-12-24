@@ -27,7 +27,7 @@ Runs on a candidate profile in `source_of_truth/` (git-ignored). The repository 
 
 - **Hybrid Search** (`matching/`) — deterministic fit-scoring, no LLM.
 - **Application Generator** (`tailoring/`) — takes matched postings in rank order (most facts above the matching threshold first) until the run's cap is reached; generates the resume, cover letter, and free-text answers.
-- **Application Controller** (`review_gate/`) — a code check (no invented names) and then a second LLM check the Generator's output for honesty (traceable to `source_of_truth/`) and relevance (addresses the posting); any failure on either routes to human review.
+- **Application Controller** (`review_gate/`) — a code check (no invented names) and then a second LLM check the Generator's output for honesty (traceable to `source_of_truth/`) and relevance (addresses the posting); any failure on either means the application isn't sent and the posting gets a permanent exclusion record.
 - **Application API** (`form_automation/`, TypeScript; how Python hands it applications — likely a thin Go bridge — is designed together with it) — submits, only when every Controller check passes. Nobody approves anything by hand (2026-12-23).
 
 A duplicate check against `tracking/` runs right after sourcing, before matching, so a posting already applied to — or permanently excluded after a failure or a failed check — never burns a match/generate cycle.
@@ -54,7 +54,7 @@ v1 runs as **one Docker container** on the user's own machine, for hours at a ti
    - **Matched but not reached** → no record; re-ranked next run.
 
    Just before submitting, `tracking/` is checked again for the same company + role — generation takes about an hour, and the same role may have been applied to in the meantime (under another ATS's posting id).
-7. **End-of-run report**, for the user to read at their own pace: submitted, matched-but-not-submitted, skipped and errors — specifically stale postings, boards that failed to fetch (with the error), postings that couldn't be normalized, exclusions written (with reason), and reviews that timed out.
+7. **End-of-run report**, for the user to read at their own pace: submitted, matched-but-not-submitted, skipped and errors — specifically stale postings, boards that failed to fetch (with the error), postings that couldn't be normalized, and exclusions written (with reason).
 
 **No notifications (decided 2026-12-23):** the app runs in the background and never asks the user anything. The run's log is the review: the user reads it after closing a run of several hours. A flagged application isn't sent; its exclusion record and log line say why. Details in `review_gate/README.md`.
 
