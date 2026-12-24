@@ -13,6 +13,8 @@ from playwright.async_api import Playwright, async_playwright
 from pydantic import AfterValidator, BaseModel, BeforeValidator, TypeAdapter, ValidationError
 from pypdf import PdfReader
 
+from review_gate.name_check import check_cover_letter
+
 logger = logging.getLogger(__name__)
 
 
@@ -56,6 +58,10 @@ class WriteError(Enum):
     # model never runs. A content failure: the posting is excluded, and the
     # exclusion records show postings no current project matches
     NO_PROJECTS = "no_projects"
+    # the cover letter draft names something that wasn't in the model's facts
+    # (review_gate/name_check.py, 2026-12-24) -- write_cover_letter() returns it
+    # before rendering, and logs the names
+    UNSUPPORTED_NAME = "unsupported_name"
 
 
 # How a failure affects the posting (decided 2026-10-07). Content failures are
@@ -79,6 +85,8 @@ CONTENT_FAILURES = frozenset(
         WriteError.OUTPUT_TOO_LONG,
         # the same facts would match the same (no) projects on every run
         WriteError.NO_PROJECTS,
+        # a failed check: not sent, and excluded for good (decided 2026-12-23)
+        WriteError.UNSUPPORTED_NAME,
     }
 )
 INFRASTRUCTURE_FAILURES = frozenset({WriteError.LLM_FAILURE, WriteError.RENDER_FAILURE})
@@ -517,6 +525,8 @@ async def write_cover_letter(
     personal: dict,
     output_path: str,
     gap_texts: list[tuple[str, bool]],
+    facts: list[dict],
+    requirements: list[str],
     role: str | None = None,
     company: str | None = None,
 ) -> WriteResult:
@@ -526,6 +536,9 @@ async def write_cover_letter(
     gap_texts: for each known gap that applies to this posting, in order, its
     known-gaps.json `text` and whether the model's stack_gap sentence belongs
     right after it (the gap that quoted the posting's years requirement).
+    facts, requirements: the facts and the quoted years requirements that were in
+    the prompt -- with the company's name, the only places the draft's names may
+    come from.
     role, company: the posting's title and company, for the opening sentence."""
     try:
         draft = CoverLetterDraft.model_validate(json.loads(llm_response))
@@ -542,6 +555,16 @@ async def write_cover_letter(
     if draft.stack_gap is not None and not stack_gap_allowed:
         logger.warning("write_cover_letter: stack_gap present but no requirement was quoted")
         return WriteResult(path=None, error=WriteError.VALIDATION_ERROR)
+
+    # Before code adds the role and company: this sees only what the model wrote.
+    unsupported = check_cover_letter(
+        draft.experience, draft.stack_gap, facts, requirements, company
+    )
+    if unsupported:
+        logger.warning(
+            "write_cover_letter: names not in the model's facts: %s", ", ".join(unsupported)
+        )
+        return WriteResult(path=None, error=WriteError.UNSUPPORTED_NAME)
 
     gap_sentences = []
     for text, wants_stack_gap in gap_texts:

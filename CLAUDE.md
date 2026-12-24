@@ -28,10 +28,11 @@
 
 ## Status
 
-- **Built, in use (code, committed):** `source_of_truth/` (data), `sourcing/` (Greenhouse, Ashby, Lever — every v1 ATS), `matching/`, `tailoring/`. Tests in `tests/` (pytest: gap rules, `fit_facts()`) — the user doesn't write tests; Claude writes and maintains them when asked.
+- **Built, in use (code, committed):** `source_of_truth/` (data), `sourcing/` (Greenhouse, Ashby, Lever — every v1 ATS), `matching/`, `tailoring/`. Tests in `tests/` (pytest: gap rules, `fit_facts()`, name check) — the user doesn't write tests; Claude writes and maintains them when asked.
 - **Built, called by `runner/`:** `tracking/` (`read()` and dedup every run; `write_excluded` in real runs; `write_applied` waits for submission).
 - **In progress:** `runner/` — source → dedup → match → rank → generate, with `generate_limit`/`run_duration`, failure outcomes, the skip log and `python -m runner`; successes, re-check and submission not built.
-- **Design only (README, no code):** `form_automation/`, `review_gate/`.
+- **In progress:** `review_gate/` — the name check, called by `write_cover_letter()`; the LLM check not built.
+- **Design only (README, no code):** `form_automation/`.
 
 ## Decision log
 
@@ -258,10 +259,11 @@ Dates are when a decision was made; where a later entry supersedes an earlier on
 - Wording and comments across the READMEs and `tailoring/`, `runner/` code brought in line with "flagged = not sent, excluded, the log is the review" (the user's list). `USER_REJECTED` removed from `ExclusionReason` (no record used it; nothing can write it any more).
 - **A form answer that's `UNANSWERED` ("not provided") or `ANSWER_TOO_LONG` (over the field's `max_length`) is treated like a failed check** (the user): not sent, a permanent exclusion record, a log line naming the field. Rejected: not sent but no record, so a later generation could try again. Not wired yet (the form-answers call only runs once `form_automation/` supplies questions).
 - **Override list dropped** (the user) — supersedes 10-08. It forced a review for chosen companies or title words, and there's no review any more. Rejected: repurposing it as a "never apply" list — `enabled: false` in `companies.json` already leaves a company out, and the title `exclude` a kind of role.
+- **Name check built** (`review_gate/name_check.py`; the user's to-do list, written by Claude at the user's request). `experience` may only name what's in the prompt's facts; `stack_gap` also what the quoted years requirement names. Any case, whole word; a variant ("Postgres") is a flag. The company's own name is allowed in both (the user) — an honest mention would otherwise exclude the job for good. A flag is `UNSUPPORTED_NAME`: not sent, excluded for good, the names logged. Placed in `write_cover_letter()` (Claude's choice of the two left open) — the draft is already parsed there and rendering comes after; in `generate()` the JSON would have to be parsed twice. Checked on the three saved real letters: the 12-16 one flagged for Rust, nothing invented flagged in the other two. Not yet checked in a live run.
 
 ## Open questions
 
-- **`review_gate/`** — designed 2026-10-08, flagged = not sent since 12-23 (see `review_gate/README.md`), not built. No longer the fix for `BACKLOG.md`'s FIX NOW item (2026-10-13). The 12-16 dry run's invented technologies are what its name check catches; Claude proposed building it next, not yet decided by the user.
+- **`review_gate/`** — designed 2026-10-08, flagged = not sent since 12-23 (see `review_gate/README.md`). Name check built 12-24; the LLM check not. No longer the fix for `BACKLOG.md`'s FIX NOW item (2026-10-13).
 - **Next steps proposed (12-16), in order:** a log line for successful generations; sourcing every ATS in one run, ranked together; `review_gate/`; the Dockerfile (Ollama on the host, `source_of_truth/`, `tracking/records/`, `runner/output/` mounted); `form_automation/` last.
 - **Form-answers call** has never run at 14B or Qwen3; first real exercise when `form_automation/` supplies questions.
 - **Fixtures** still use the old shape with `requirements` lists; move them to the normalized shape, then recalibrate — on real postings now that all three adapters exist. Since the title check (12-03), the minimum of 5 fit facts rejects some clear fits (GetYourGuide backend SE at 4).

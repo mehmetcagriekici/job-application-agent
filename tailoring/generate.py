@@ -56,7 +56,13 @@ class GenerateResult:
 # real, so generation continues -- the application just isn't sent. (For
 # what each failure means for the posting afterwards -- excluded or retried
 # next run -- see write.py's CONTENT_FAILURES / INFRASTRUCTURE_FAILURES.)
-_BROKEN_RESPONSE = (WriteError.INVALID_JSON, WriteError.VALIDATION_ERROR)
+# UNSUPPORTED_NAME is dead the same way: the letter named something the model
+# wasn't given, so it was never rendered.
+_BROKEN_RESPONSE = (
+    WriteError.INVALID_JSON,
+    WriteError.VALIDATION_ERROR,
+    WriteError.UNSUPPORTED_NAME,
+)
 
 
 # Facts kept out of the resume and cover letter prompts: exactly the ones
@@ -243,17 +249,15 @@ async def generate(
     if result.resume.error in _BROKEN_RESPONSE:
         return result
 
-    # generate cover letter
+    # generate cover letter -- the facts that fit are kept, so the name check in
+    # write_cover_letter() compares the draft with exactly what the model saw
+    letter_facts = fit_facts(
+        lambda fs: build_cover_letter_prompt(fs, job_posting, gaps_to_raise),
+        writing_facts,
+    )
     response, error = await _call_llm(
         "cover letter",
-        build_cover_letter_prompt(
-            fit_facts(
-                lambda fs: build_cover_letter_prompt(fs, job_posting, gaps_to_raise),
-                writing_facts,
-            ),
-            job_posting,
-            gaps_to_raise,
-        ),
+        build_cover_letter_prompt(letter_facts, job_posting, gaps_to_raise),
         cover_letter_schema(stack_gap_allowed=any(d.requirements for d in gaps_to_raise)),
     )
     if error:
@@ -270,6 +274,8 @@ async def generate(
             # stack_gap sentence goes right after the gap that quoted the
             # posting's years requirement
             gap_texts=[(d.text, bool(d.requirements)) for d in gaps_to_raise],
+            facts=letter_facts,
+            requirements=[r for d in gaps_to_raise for r in d.requirements],
             role=job_posting.get("title"),
             company=job_posting.get("company"),
         )
