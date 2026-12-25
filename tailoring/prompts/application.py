@@ -40,7 +40,7 @@ def build_application_prompt(facts: list[dict], job_posting: Posting, questions:
 {format_facts(facts)}
 </facts>
 
-Answer only from the facts given -- if a question cannot be honestly answered from these facts, answer "not provided" rather than inventing anything. Attribute precisely: a technology or experience belongs to a project only if that project's own fact names it, and every qualifier a fact carries (experimental, prototype, one project) stays with it. For behavioral questions ("tell me about a time you..."), draw on real incident-level material where the facts provide it, not generic feature descriptions. Where a question above states a character limit, keep your answer within it -- the platform enforces it and answers that don't fit will be rejected or truncated.
+If a question cannot be honestly answered from these facts, answer exactly "not provided": being asked directly is not a reason to invent an answer. If a question touches a mismatch between the job and a fact (a work-permit gap, a GPA, a degree still in progress, no professional experience), name it directly and plainly, without softening it. For behavioral questions ("tell me about a time you..."), draw on real incident-level material where the facts provide it, not generic feature descriptions. Where a question above states a character limit, keep your answer within it -- the platform enforces it and answers that don't fit will be rejected or truncated.
 
 Respond with a JSON object mapping each field_id to its answer as a string, with exactly these keys:
 {example}"""

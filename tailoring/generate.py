@@ -1,3 +1,4 @@
+import json
 import logging
 import re
 from collections.abc import Callable
@@ -92,6 +93,23 @@ _BROKEN_RESPONSE = (
 # or education must stay honest.
 def _writing_facts(facts: list[dict]) -> list[dict]:
     return [f for f in facts if is_fit_fact(f["doc_id"])]
+
+
+# The cover letter's facts (2026-12-25): only the projects the resume shows, so the
+# two match and one project can't get credit for another's work -- and without
+# `turning_points`, the long stories, which made up about half of the text. The
+# form answers keep those: behavioral questions need them.
+def _letter_facts(facts: list[dict], projects: list[str]) -> list[dict]:
+    kept = []
+    for f in facts:
+        if f["doc_id"].startswith("project:"):
+            if f["doc_id"].removeprefix("project:") not in projects:
+                continue
+            project = json.loads(f["content"])
+            project.pop("turning_points", None)
+            f = {**f, "content": json.dumps(project, ensure_ascii=False)}
+        kept.append(f)
+    return kept
 
 
 # Job posting IDs come from outside (ATS data), so they're encoded into a safe
@@ -316,11 +334,14 @@ async def generate(
     if result.resume.error in _BROKEN_RESPONSE:
         return result
 
+    resume = result.resume.content
+    shown = [p.name for p in resume.projects] if isinstance(resume, Resume) else []
+
     # generate cover letter -- the facts that fit are kept, so the name check in
     # write_cover_letter() compares the draft with exactly what the model saw
     letter_facts = fit_facts(
         lambda fs: build_cover_letter_prompt(fs, job_posting),
-        writing_facts,
+        _letter_facts(writing_facts, shown),
     )
     response, error = await _call_llm(
         "cover letter",
@@ -360,15 +381,9 @@ async def generate(
 
     # check what the model wrote -- not for a letter over one page, which isn't
     # sent anyway
-    letter, resume = result.cover_letter.content, result.resume.content
-    if (
-        result.cover_letter.error is None
-        and isinstance(letter, CoverLetter)
-        and isinstance(resume, Resume)
-    ):
-        failed = await _review_letter(
-            letter.experience, [p.name for p in resume.projects], letter_facts, job_posting
-        )
+    letter = result.cover_letter.content
+    if result.cover_letter.error is None and isinstance(letter, CoverLetter):
+        failed = await _review_letter(letter.experience, shown, letter_facts, job_posting)
         if failed is not None:
             result.cover_letter.error, result.cover_letter.flagged = failed
             for f in result.cover_letter.flagged:
