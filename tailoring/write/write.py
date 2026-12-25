@@ -13,7 +13,7 @@ from playwright.async_api import Playwright, async_playwright
 from pydantic import AfterValidator, BaseModel, BeforeValidator, TypeAdapter, ValidationError
 from pypdf import PdfReader
 
-from review_gate.name_check import check_cover_letter
+from review_gate.name_check import FlaggedName, check_cover_letter
 
 logger = logging.getLogger(__name__)
 
@@ -102,6 +102,9 @@ class WriteResult:
     path: str | None
     error: WriteError | None = None
     content: "Resume | CoverLetter | None" = None
+    # UNSUPPORTED_NAME only: each name the check flagged, with its sentence -- the
+    # letter itself isn't kept, so this is all there is to judge the flag by
+    flagged: list[FlaggedName] = field(default_factory=list)
 
 
 # flagged: per-field reason for UNANSWERED/ANSWER_TOO_LONG, so the log can
@@ -255,12 +258,10 @@ def resume_choice_schema(project_names: list[str],
 # generation order under Ollama's constrained decoding. No `why` since
 # 2026-12-22: in every run it turned the posting's wording into claims about
 # the candidate, so the letter goes from the opening sentence to `experience`.
+# No `stack_gap` since 2026-12-25 either: code looks up which projects used the
+# stack a requirement names (gaps/stack_sentence.py).
 class CoverLetterDraft(BaseModel):
     experience: RequiredText
-    # one sentence naming a narrower, stack-specific experience gap for the
-    # posting's quoted requirement -- only allowed (in the schema) when one
-    # was quoted, and optional even then
-    stack_gap: OptionalText = None
 
 
 # The letter as sent -- assembled from code-written parts and the draft. Kept
@@ -275,14 +276,7 @@ class CoverLetter(BaseModel):
 # JSON schemas for Ollama structured outputs (llm/client.py's response_schema):
 # the same models that validate a response also constrain its generation, so
 # the two can't drift apart.
-# The cover letter draft's schema, built per call: stack_gap exists only when
-# the posting quoted a years requirement for it to address -- otherwise the
-# model has no field to put a gap in at all.
-def cover_letter_schema(stack_gap_allowed: bool) -> dict:
-    schema = copy.deepcopy(CoverLetterDraft.model_json_schema())
-    if not stack_gap_allowed:
-        del schema["properties"]["stack_gap"]
-    return schema
+COVER_LETTER_JSON_SCHEMA = CoverLetterDraft.model_json_schema()
 
 
 # The letter's whole opening paragraph, one sentence, written by code.
@@ -524,21 +518,17 @@ async def write_cover_letter(
     llm_response: str,
     personal: dict,
     output_path: str,
-    gap_texts: list[tuple[str, bool]],
+    gap_texts: list[str],
     facts: list[dict],
-    requirements: list[str],
     role: str | None = None,
     company: str | None = None,
 ) -> WriteResult:
     """llm_response: the cover letter call's raw JSON string (a CoverLetterDraft,
     see prompts/cover_letter.py).
     personal: profile.json's "personal" block (name/email/phone/location/github/linkedin).
-    gap_texts: for each known gap that applies to this posting, in order, its
-    known-gaps.json `text` and whether the model's stack_gap sentence belongs
-    right after it (the gap that quoted the posting's years requirement).
-    facts, requirements: the facts and the quoted years requirements that were in
-    the prompt -- with the company's name, the only places the draft's names may
-    come from.
+    gap_texts: the gaps paragraph's sentences, in order, all written by code.
+    facts: the facts that were in the prompt -- with the company's name and the
+    candidate's location, the only places the draft's names may come from.
     role, company: the posting's title and company, for the opening sentence."""
     try:
         draft = CoverLetterDraft.model_validate(json.loads(llm_response))
@@ -549,32 +539,19 @@ async def write_cover_letter(
         logger.warning("write_cover_letter: schema validation failed: %s", e)
         return WriteResult(path=None, error=WriteError.VALIDATION_ERROR)
 
-    # The per-call schema already forbids this; checked again so a model that
-    # ignores the schema can't add a gap sentence nobody asked for.
-    stack_gap_allowed = any(wants for _, wants in gap_texts)
-    if draft.stack_gap is not None and not stack_gap_allowed:
-        logger.warning("write_cover_letter: stack_gap present but no requirement was quoted")
-        return WriteResult(path=None, error=WriteError.VALIDATION_ERROR)
-
     # Before code adds the role and company: this sees only what the model wrote.
-    unsupported = check_cover_letter(
-        draft.experience, draft.stack_gap, facts, requirements, company
-    )
-    if unsupported:
-        logger.warning(
-            "write_cover_letter: names not in the model's facts: %s", ", ".join(unsupported)
-        )
-        return WriteResult(path=None, error=WriteError.UNSUPPORTED_NAME)
+    flagged = check_cover_letter(draft.experience, facts, company, personal.get("location"))
+    if flagged:
+        for f in flagged:
+            logger.warning(
+                "write_cover_letter: %r isn't in the model's facts: %s", f["name"], f["sentence"]
+            )
+        return WriteResult(path=None, error=WriteError.UNSUPPORTED_NAME, flagged=flagged)
 
-    gap_sentences = []
-    for text, wants_stack_gap in gap_texts:
-        gap_sentences.append(text)
-        if wants_stack_gap and draft.stack_gap is not None:
-            gap_sentences.append(draft.stack_gap)
     letter = CoverLetter(
         opening=opening_sentence(role, company),
         experience=draft.experience,
-        gaps=" ".join(gap_sentences) or None,
+        gaps=" ".join(gap_texts) or None,
         closing=CLOSING,
     )
 

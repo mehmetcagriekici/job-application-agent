@@ -1,5 +1,6 @@
 from datetime import datetime, timezone
 
+from review_gate.name_check import FlaggedName
 from sourcing.custom_types.posting import Posting
 from tracking.constants.constants import RECORDS
 from tracking.custom_types.custom_types import ExclusionReason, Record
@@ -9,6 +10,7 @@ from tracking.helpers.helpers import write_file
 def create_record(
         post: Posting,
         reason: ExclusionReason | None,
+        flagged: list[FlaggedName],
         ) -> Record:
     if post['id'] is None:
         raise ValueError("cannot write a record for a post without an id")
@@ -24,16 +26,22 @@ def create_record(
             kind="applied" if reason is None else "excluded",
             reason=reason,
             date=datetime.now(timezone.utc),
+            flagged=flagged,
             )
 
 
 def write_applied(post: Posting) -> Record:
-    record = create_record(post, None)
+    record = create_record(post, None, [])
     write_file(RECORDS, record)
     return record
 
 
-def write_excluded(post: Posting, reason: ExclusionReason) -> Record:
-    record = create_record(post, reason)
+# flagged: what the name check found, for UNSUPPORTED_NAME; empty otherwise
+def write_excluded(
+        post: Posting,
+        reason: ExclusionReason,
+        flagged: list[FlaggedName],
+        ) -> Record:
+    record = create_record(post, reason, flagged)
     write_file(RECORDS, record)
     return record

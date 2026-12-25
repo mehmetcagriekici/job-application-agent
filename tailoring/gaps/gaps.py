@@ -27,8 +27,8 @@ class GapDecision:
     text: str
     guidance: str
     # posting requirements quoted verbatim, e.g. "3+ years building web
-    # applications with TypeScript" -- the model writes one sentence naming the
-    # narrower, stack-specific gap for them
+    # applications with TypeScript" -- stack_sentence() looks up which projects
+    # used what they name
     requirements: list[str] = field(default_factory=list)
 
 
@@ -90,7 +90,7 @@ def _first_match(pattern: re.Pattern, text: str) -> str | None:
 # old" / "founded 10 years ago" don't count -- they'd otherwise be quoted to
 # the model as the posting's requirement. Nor does the length of a degree:
 # "4-year degree or equivalent experience" asks for a degree (the degree rule's
-# job), and quoted as a years requirement it invited a stack_gap sentence.
+# job), and quoted as a years requirement it invited a sentence about it.
 _YEARS = (
     r"\b(?:\d+|one|two|three|four|five|six|seven|eight|nine|ten)\s*"
     # allow normal ranges (3-5 years), a bare minimum sign (5+ years), and

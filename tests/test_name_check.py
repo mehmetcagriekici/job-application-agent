@@ -8,6 +8,8 @@ from pathlib import Path
 
 import pytest
 
+from matching.document_builder.document_builder import build_source_of_truth_documents
+from matching.matcher.matcher import is_fit_fact
 from review_gate.name_check import check_cover_letter, find_names, is_known
 from tailoring.write import write
 from tailoring.write.write import CONTENT_FAILURES, WriteError, WriteResult
@@ -49,41 +51,91 @@ def test_find_names(text: str, names: list[str]) -> None:
         ("C++", "written in C++.", True),
         ("C", "written in C++.", False),
         ("Node.js", "nodexjs", False),
+        ("Rust", "we trust it", False),
     ],
 )
 def test_is_known(name: str, allowed: str, known: bool) -> None:
     assert is_known(name, allowed) is known
 
 
+def _names(text: str, facts: list[dict] | None = None, **allowed: str) -> list[str]:
+    facts = FACTS if facts is None else facts
+    return [f["name"] for f in check_cover_letter(text, facts, **allowed)]
+
+
 def test_honest_letter_is_clean() -> None:
-    assert check_cover_letter(HONEST, None, FACTS, []) == []
+    assert check_cover_letter(HONEST, FACTS) == []
 
 
-def test_invented_names_are_flagged() -> None:
-    assert check_cover_letter(INVENTED, None, FACTS, []) == ["Rust", "NATS"]
-
-
-def test_only_stack_gap_may_name_the_quoted_requirement() -> None:
-    quote = ["3+ years with Kotlin"]
-    gap = "None of my projects has used Kotlin."
-    assert check_cover_letter(HONEST, gap, FACTS, quote) == []
-    assert check_cover_letter(HONEST, gap, FACTS, []) == ["Kotlin"]
-    assert check_cover_letter("I built it in Kotlin.", None, FACTS, quote) == ["Kotlin"]
+def test_invented_names_are_flagged_with_their_sentence() -> None:
+    assert check_cover_letter(f"It has 41 tests. {INVENTED}", FACTS) == [
+        {"name": "Rust", "sentence": INVENTED},
+        {"name": "NATS", "sentence": INVENTED},
+    ]
 
 
 def test_company_name_is_allowed_but_nothing_else_from_the_posting() -> None:
     text = "I built it in Go, much like what Acme does with Rust."
-    assert check_cover_letter(text, None, FACTS, [], company="Acme") == ["Rust"]
-    assert check_cover_letter(text, None, FACTS, []) == ["Acme", "Rust"]
+    assert _names(text, company="Acme") == ["Rust"]
+    assert _names(text) == ["Acme", "Rust"]
+
+
+# facts as the pipeline builds them, from the example profile
+@pytest.fixture(scope="module")
+def example_facts() -> list[dict]:
+    documents, _ = build_source_of_truth_documents(str(EXAMPLE.parent))
+    return [{"doc_id": d.id, "content": d.content} for d in documents if is_fit_fact(d.id)]
 
 
 @pytest.mark.parametrize(
-    ("experience", "error", "renders"),
-    [(HONEST, None, 1), (INVENTED, WriteError.UNSUPPORTED_NAME, 0)],
+    "honest",
+    [
+        "It exposes several APIs to its clients.",
+        "It returns JSON, does CRUD, and has a CLI over a DB.",
+        "I wrote it in Golang and store it in Postgres.",
+        "I finished it in March 2026.",
+        "I'm building it from Izmir.",
+    ],
 )
-def test_flagged_letter_is_never_rendered(
-    monkeypatch: pytest.MonkeyPatch, experience: str, error: WriteError | None, renders: int
-) -> None:
+def test_honest_wording_is_not_flagged(example_facts: list[dict], honest: str) -> None:
+    # project facts only: matching doesn't always return the skills
+    projects = [f for f in example_facts if f["doc_id"].startswith("project:")]
+    assert _names(honest, projects, location=PERSONAL["location"]) == []
+
+
+@pytest.mark.parametrize(
+    ("text", "names"),
+    [
+        ("I'm moving it to Rust and NATS.", ["Rust", "NATS"]),
+        # an alias or a month needs the real one in the facts
+        ("I wrote it in Golang on Postgres.", ["Golang", "Postgres"]),
+        ("I finished it in March.", ["March"]),
+    ],
+)
+def test_unsupported_wording_is_flagged(text: str, names: list[str]) -> None:
+    python_only = [{"doc_id": "skill:languages:Python", "content": "Python"}]
+    assert _names(text, python_only) == names
+
+
+def test_an_uppercase_s_is_not_a_plural() -> None:
+    assert _names("I put it on NATS.", [{"doc_id": "x", "content": "NAT"}]) == ["NATS"]
+
+
+# what the model once could write in stack_gap: the field is gone, and in
+# "experience" a technology no fact names is flagged
+@pytest.mark.parametrize(
+    ("claim", "names"),
+    [
+        ("My Parcel Tracker API uses Rust and Kafka.", ["Rust", "Kafka"]),
+        ("I have five years with Kotlin.", ["Kotlin"]),
+    ],
+)
+def test_false_stack_claims(example_facts: list[dict], claim: str, names: list[str]) -> None:
+    assert list(write.COVER_LETTER_JSON_SCHEMA["properties"]) == ["experience"]
+    assert _names(claim, example_facts) == names
+
+
+def _write_letter(monkeypatch: pytest.MonkeyPatch, draft: dict) -> tuple[WriteResult, int]:
     rendered = []
 
     async def fake_render(html: str, path: str, content: write.CoverLetter) -> WriteResult:
@@ -94,18 +146,36 @@ def test_flagged_letter_is_never_rendered(
     # company and role aren't in the facts: code adds them, so they never flag
     result = asyncio.run(
         write.write_cover_letter(
-            json.dumps({"experience": experience}),
+            json.dumps(draft),
             personal=PERSONAL,
             output_path="letter.pdf",
-            gap_texts=[],
+            gap_texts=["No professional experience yet.", "I've used Go in Parcel Tracker API."],
             facts=FACTS,
-            requirements=[],
             role="Platform Engineer",
             company="Acme",
         )
     )
-    assert result.error is error
-    assert len(rendered) == renders
+    return result, len(rendered)
+
+
+def test_flagged_letter_is_never_rendered(monkeypatch: pytest.MonkeyPatch) -> None:
+    result, renders = _write_letter(monkeypatch, {"experience": INVENTED})
+    assert result.error is WriteError.UNSUPPORTED_NAME
+    assert [f["name"] for f in result.flagged] == ["Rust", "NATS"]
+    assert renders == 0
+
+
+def test_a_stack_gap_from_the_model_never_reaches_the_letter(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    denial = "None of my projects has used TypeScript."
+    result, renders = _write_letter(monkeypatch, {"experience": HONEST, "stack_gap": denial})
+    assert result.error is None and renders == 1
+    assert isinstance(result.content, write.CoverLetter)
+    assert denial not in str(result.content)
+    assert result.content.gaps == (
+        "No professional experience yet. I've used Go in Parcel Tracker API."
+    )
 
 
 def test_every_content_failure_has_an_exclusion_reason() -> None:

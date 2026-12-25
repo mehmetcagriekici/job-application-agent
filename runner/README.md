@@ -27,12 +27,12 @@ The run loop: calls every built module in order for one ATS (one run covering ev
 
 ## Outcome of one generation
 
-`GenerateResult` (a dataclass — attribute access) has three slots, `resume`, `cover_letter`, `application`, filled in order; generation stops at the first failure, so later slots stay `None`. A slot is `None` (never ran) or has `.error` (`None` = worked, a `WriteError` = how it failed). `failed_step(result)` returns the first failed step as `(label, error)`, or `None`. Every failure becomes a `GenerationSkip` (`what` "skipping post {id}", `reason` the `WriteError`, `detail` "{step} failed"); tailoring's groups (`../tailoring/write/write.py`) decide the rest:
+`GenerateResult` (a dataclass — attribute access) has three slots, `resume`, `cover_letter`, `application`, filled in order; generation stops at the first failure, so later slots stay `None`. A slot is `None` (never ran) or has `.error` (`None` = worked, a `WriteError` = how it failed). `failed_step(result)` returns the first failed step as `(label, error)`, or `None`. Every failure becomes a `GenerationSkip` (`what` "skipping post {id}", `reason` the `WriteError`, `detail` "{step} failed", plus each name the name check flagged and its sentence); tailoring's groups (`../tailoring/write/write.py`) decide the rest:
 
 | Error | Outcome | Real run | Dry run |
 |---|---|---|---|
 | in `INFRASTRUCTURE_FAILURES` | end the run: raise `InfrastructureError` (message + `.reason`) | no record | no record |
-| in `CONTENT_FAILURES` | exclude, next posting | `write_excluded(post, ExclusionReason[error.name])` + skip | skip only |
+| in `CONTENT_FAILURES` | exclude, next posting | `write_excluded(post, ExclusionReason[error.name], flagged)` + skip | skip only |
 | `WriteError.OVERFLOW` | not sent, next posting (an exclusion record once the checks are built — decided 2026-12-23; today only a skip) | skip | skip |
 | none | success | later: review gate, submit, `write_applied` | — |
 

@@ -2,6 +2,8 @@ from datetime import datetime
 from enum import Enum
 from typing import Literal, TypedDict
 
+from review_gate.name_check import FlaggedName
+
 
 class ExclusionReason(Enum):
     INVALID_JSON = "INVALID_JSON"
@@ -21,6 +23,9 @@ class Record(TypedDict):
     kind: Literal["applied", "excluded"]
     reason: ExclusionReason | None
     date: datetime
+    # UNSUPPORTED_NAME only: the flagged names and their sentences, to judge the
+    # flag by. Empty otherwise, and for records written before 2026-12-25.
+    flagged: list[FlaggedName]
 
 
 class SkipReason(Enum):

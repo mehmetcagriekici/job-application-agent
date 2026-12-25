@@ -2,6 +2,7 @@
 # that the model wasn't given. No LLM, no files -- see README.md.
 
 import re
+from typing import TypedDict
 
 # A sentence ends at . ! or ? followed by whitespace, so the dot in "Node.js"
 # doesn't end one, and neither do "e.g." and "i.e.". A blank line ends one too.
@@ -14,6 +15,28 @@ _WORD = re.compile(r"[^\W\d_]\w*(?:\.\w+)*[+#]*")
 
 # shaped like names, but never one
 _NOT_NAMES = {"I", "e.g", "i.e"}
+
+# Name-like words that say nothing about which technology was used, so they're
+# always allowed: a flag excludes the job for good, and honest letters use these.
+# Only add terms this general -- never a product, language or tool.
+_GENERIC = {"API", "HTTP", "JSON", "CRUD", "CLI", "DB"}
+
+# Other spellings of a real name (lowercase -> as the profile spells it). One
+# counts only if the real name is known: "Golang" needs "Go" in the facts.
+ALIASES = {"golang": "Go", "postgres": "PostgreSQL"}
+
+# The profile writes dates as "Mar 2026"; a letter may write "March 2026".
+_MONTHS = (
+    "january", "february", "march", "april", "may", "june",
+    "july", "august", "september", "october", "november", "december",
+)  # fmt: skip
+
+
+# A name the model wasn't given, with the sentence it was in: the log and the
+# exclusion record are the only places a flagged letter can be judged from.
+class FlaggedName(TypedDict):
+    name: str
+    sentence: str
 
 
 # Name-like by shape alone; whether a name is allowed is decided separately.
@@ -31,30 +54,45 @@ def find_names(text: str) -> list[str]:
     return list(dict.fromkeys(names))
 
 
-# Whether a name find_names() returned appears in the text the model was allowed
-# to use: whole word, any case. "Postgres" is not in "PostgreSQL", "Go" not in
-# "MongoDB", "C" not in "C++". Lookarounds, not \b, which fails after a "+".
-def is_known(name: str, allowed_text: str) -> bool:
+# Whether a name appears in a text as a whole word: "Postgres" is not in
+# "PostgreSQL", "Go" not in "MongoDB", "C" not in "C++". Lookarounds, not \b,
+# which fails after a "+".
+def is_known(name: str, text: str, any_case: bool = True) -> bool:
     pattern = rf"(?<!\w){re.escape(name)}(?![\w+#])"
-    return re.search(pattern, allowed_text, re.IGNORECASE) is not None
+    return re.search(pattern, text, re.IGNORECASE if any_case else 0) is not None
 
 
-# The names in a cover letter draft that the model wasn't given; empty means
-# clean. `facts` are the ones that were in the prompt, `requirements` the
-# posting's years requirements quoted in it. stack_gap may also name what a
-# requirement names -- that's its job ("None of my projects has used Kotlin.").
-# The company's own name is allowed in both: mentioning it claims no skill, and a
-# flag excludes the job for good. Nothing else from the posting is allowed:
-# that's where inventions come from.
+# The name itself, and what else would make it known: its singular ("APIs" ->
+# "API"; only a lowercase s, so "NATS" stays whole), its real name ("Golang" ->
+# "Go"), or the short form of a month ("March" -> "Mar").
+def _spellings(name: str) -> list[str]:
+    spellings = [name]
+    if name.endswith("s"):
+        spellings.append(name[:-1])
+    if name.lower() in ALIASES:
+        spellings.append(ALIASES[name.lower()])
+    if name.lower() in _MONTHS:
+        spellings.append(name[:3])
+    return spellings
+
+
+# The names in a cover letter's model-written text that the model wasn't given,
+# each with its sentence; empty means clean. `facts` are the ones that were in
+# the prompt. The company and the candidate's own location are allowed too: they
+# claim no skill. Nothing else from the posting is: that's where inventions come
+# from.
 def check_cover_letter(
     experience: str,
-    stack_gap: str | None,
     facts: list[dict],
-    requirements: list[str],
     company: str | None = None,
-) -> list[str]:
-    allowed = "\n".join([*(f"{f['doc_id']} {f['content']}" for f in facts), company or ""])
-    allowed_in_gap = "\n".join([allowed, *requirements])
-    flagged = [n for n in find_names(experience) if not is_known(n, allowed)]
-    flagged += [n for n in find_names(stack_gap or "") if not is_known(n, allowed_in_gap)]
-    return list(dict.fromkeys(flagged))
+    location: str | None = None,
+) -> list[FlaggedName]:
+    allowed = "\n".join(
+        [*(f"{f['doc_id']} {f['content']}" for f in facts), company or "", location or ""]
+    )
+    flagged = []
+    for sentence in _SENTENCE_END.split(experience):
+        for name in find_names(sentence):
+            if not any(s in _GENERIC or is_known(s, allowed) for s in _spellings(name)):
+                flagged.append(FlaggedName(name=name, sentence=sentence.strip()))
+    return flagged

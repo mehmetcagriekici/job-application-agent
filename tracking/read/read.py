@@ -33,6 +33,14 @@ def check_valid_record(d: Any, path: Path):
         raise malformed(path, f"unknown reason {d['reason']!r}")
     if (d['kind'] == 'applied') != (d['reason'] is None):
         raise malformed(path, f"kind {d['kind']!r} with reason {d['reason']!r}")
+    # optional: records written before 2026-12-25 don't have it
+    flagged = d.get('flagged', [])
+    if not isinstance(flagged, list) or not all(
+            isinstance(f, dict)
+            and isinstance(f.get('name'), str)
+            and isinstance(f.get('sentence'), str)
+            for f in flagged):
+        raise malformed(path, f"flagged must be a list of name + sentence, got {flagged!r}")
 
 
 def read() -> list[Record]:
@@ -54,6 +62,7 @@ def read() -> list[Record]:
                 kind=d['kind'],
                 reason=ExclusionReason(d['reason']) if d['reason'] is not None else None,
                 date=date,
+                flagged=d.get('flagged', []),
                 )
         records.append(record)
     return records

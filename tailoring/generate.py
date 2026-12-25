@@ -10,6 +10,7 @@ from pypdf.errors import PyPdfError
 from matching.matcher.matcher import is_fit_fact
 from sourcing.custom_types.posting import Posting
 from tailoring.gaps.gaps import GapDecision, decide_gaps
+from tailoring.gaps.stack_sentence import stack_sentence
 from tailoring.llm.client import (
     OllamaError,
     OutputTooLongError,
@@ -22,11 +23,11 @@ from tailoring.prompts.cover_letter import build_cover_letter_prompt
 from tailoring.prompts.resume import build_resume_prompt
 from tailoring.prompts.system_prompt import SYSTEM_PROMPT
 from tailoring.write.write import (
+    COVER_LETTER_JSON_SCHEMA,
     ParseResult,
     WriteError,
     WriteResult,
     application_answers_schema,
-    cover_letter_schema,
     parse_application_answers,
     resume_choice_schema,
     write_cover_letter,
@@ -252,30 +253,34 @@ async def generate(
     # generate cover letter -- the facts that fit are kept, so the name check in
     # write_cover_letter() compares the draft with exactly what the model saw
     letter_facts = fit_facts(
-        lambda fs: build_cover_letter_prompt(fs, job_posting, gaps_to_raise),
+        lambda fs: build_cover_letter_prompt(fs, job_posting),
         writing_facts,
     )
     response, error = await _call_llm(
         "cover letter",
-        build_cover_letter_prompt(letter_facts, job_posting, gaps_to_raise),
-        cover_letter_schema(stack_gap_allowed=any(d.requirements for d in gaps_to_raise)),
+        build_cover_letter_prompt(letter_facts, job_posting),
+        COVER_LETTER_JSON_SCHEMA,
     )
     if error:
         result.cover_letter = WriteResult(path=None, error=error)
         return _discard_rendered(result)
     if response is None:
         return result
+    # each applicable gap's own text, word for word, and right after the one that
+    # quoted a years requirement, which projects used the stack it names
+    gap_texts = []
+    for d in gaps_to_raise:
+        gap_texts.append(d.text)
+        sentence = stack_sentence(d.requirements, profile["projects"])
+        if sentence is not None:
+            gap_texts.append(sentence)
     try:
         result.cover_letter = await write_cover_letter(
             response,
             personal,
             output_path=cover_letter_path,
-            # each applicable gap's own text, word for word; the model's
-            # stack_gap sentence goes right after the gap that quoted the
-            # posting's years requirement
-            gap_texts=[(d.text, bool(d.requirements)) for d in gaps_to_raise],
+            gap_texts=gap_texts,
             facts=letter_facts,
-            requirements=[r for d in gaps_to_raise for r in d.requirements],
             role=job_posting.get("title"),
             company=job_posting.get("company"),
         )
