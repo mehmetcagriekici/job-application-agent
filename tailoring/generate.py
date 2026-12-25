@@ -8,6 +8,17 @@ from playwright.async_api import Error as PlaywrightError
 from pypdf.errors import PyPdfError
 
 from matching.matcher.matcher import is_fit_fact
+from review_gate.llm_check import (
+    HONESTY_SYSTEM_PROMPT,
+    RELEVANCE_JSON_SCHEMA,
+    RELEVANCE_SYSTEM_PROMPT,
+    build_honesty_prompt,
+    build_relevance_prompt,
+    honesty_schema,
+    read_honesty,
+    read_relevance,
+)
+from review_gate.name_check import FlaggedName, split_sentences
 from sourcing.custom_types.posting import Posting
 from tailoring.gaps.gaps import GapDecision, decide_gaps
 from tailoring.gaps.stack_sentence import stack_sentence
@@ -24,7 +35,9 @@ from tailoring.prompts.resume import build_resume_prompt
 from tailoring.prompts.system_prompt import SYSTEM_PROMPT
 from tailoring.write.write import (
     COVER_LETTER_JSON_SCHEMA,
+    CoverLetter,
     ParseResult,
+    Resume,
     WriteError,
     WriteResult,
     application_answers_schema,
@@ -127,9 +140,15 @@ def fit_facts(build_prompt: Callable[[list[dict]], str], facts: list[dict]) -> l
 
 # One LLM call, with every failure llm_ollama() can raise mapped to its
 # WriteError -- explicitly, by type. Returns (response, None) or (None, error).
-async def _call_llm(step: str, prompt: str, schema: dict) -> tuple[str | None, WriteError | None]:
+async def _call_llm(
+    step: str,
+    prompt: str,
+    schema: dict,
+    system_prompt: str = SYSTEM_PROMPT,
+    temperature: float = 0.2,
+) -> tuple[str | None, WriteError | None]:
     try:
-        return await llm_ollama(prompt, SYSTEM_PROMPT, schema), None
+        return await llm_ollama(prompt, system_prompt, schema, temperature=temperature), None
     except PromptTooLongError:
         logger.exception("generate: %s prompt too long", step)
         return None, WriteError.PROMPT_TOO_LONG
@@ -151,6 +170,53 @@ def _discard_rendered(result: GenerateResult) -> GenerateResult:
             Path(written.path).unlink(missing_ok=True)
             written.path = None
     return result
+
+
+# The LLM check on the letter's model-written text (review_gate/llm_check.py):
+# None if it passed, else why it failed and what was flagged. Honesty first, one
+# call per sentence, stopping at the first false one: the letter won't be sent,
+# and each call takes minutes. Then relevance. Temperature 0, since a check should
+# give the same answer twice. An answer that can't be read fails the check:
+# "couldn't tell" must not mean "send it".
+async def _review_letter(
+    experience: str, projects: list[str], facts: list[dict], job_posting: Posting
+) -> tuple[WriteError, list[FlaggedName]] | None:
+    sentences = split_sentences(experience)
+    for i, sentence in enumerate(sentences):
+        response, error = await _call_llm(
+            f"honesty check {i + 1}/{len(sentences)}",
+            build_honesty_prompt(sentence, " ".join(sentences[:i]), facts),
+            honesty_schema(facts),
+            HONESTY_SYSTEM_PROMPT,
+            temperature=0,
+        )
+        if error or response is None:
+            return error or WriteError.LLM_FAILURE, []
+        try:
+            flagged = read_honesty(response, sentence, facts)
+        except ValueError as e:
+            logger.warning("generate: honesty check answer unreadable: %s", e)
+            return WriteError.VALIDATION_ERROR, []
+        if flagged:
+            return WriteError.UNSUPPORTED_CLAIM, flagged
+
+    response, error = await _call_llm(
+        "relevance check",
+        build_relevance_prompt(job_posting, projects, experience),
+        RELEVANCE_JSON_SCHEMA,
+        RELEVANCE_SYSTEM_PROMPT,
+        temperature=0,
+    )
+    if error or response is None:
+        return error or WriteError.LLM_FAILURE, []
+    try:
+        reason = read_relevance(response)
+    except ValueError as e:
+        logger.warning("generate: relevance check answer unreadable: %s", e)
+        return WriteError.VALIDATION_ERROR, []
+    if reason is not None:
+        return WriteError.IRRELEVANT, [FlaggedName(name="not relevant", sentence=reason)]
+    return None
 
 
 async def generate(
@@ -291,6 +357,23 @@ async def generate(
         return _discard_rendered(result)
     if result.cover_letter.error in _BROKEN_RESPONSE:
         return _discard_rendered(result)
+
+    # check what the model wrote -- not for a letter over one page, which isn't
+    # sent anyway
+    letter, resume = result.cover_letter.content, result.resume.content
+    if (
+        result.cover_letter.error is None
+        and isinstance(letter, CoverLetter)
+        and isinstance(resume, Resume)
+    ):
+        failed = await _review_letter(
+            letter.experience, [p.name for p in resume.projects], letter_facts, job_posting
+        )
+        if failed is not None:
+            result.cover_letter.error, result.cover_letter.flagged = failed
+            for f in result.cover_letter.flagged:
+                logger.warning("generate: LLM check: %r: %s", f["name"], f["sentence"])
+            return _discard_rendered(result)
 
     # generate form answers -- skipped when the form has no free-text
     # questions, rather than spending a full LLM call on an empty object

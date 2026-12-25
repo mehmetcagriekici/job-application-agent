@@ -28,10 +28,10 @@
 
 ## Status
 
-- **Built, in use (code, committed):** `source_of_truth/` (data), `sourcing/` (Greenhouse, Ashby, Lever — every v1 ATS), `matching/`, `tailoring/`. Tests in `tests/` (pytest: gap rules, `fit_facts()`, name check) — the user doesn't write tests; Claude writes and maintains them when asked.
+- **Built, in use (code, committed):** `source_of_truth/` (data), `sourcing/` (Greenhouse, Ashby, Lever — every v1 ATS), `matching/`, `tailoring/`. Tests in `tests/` (pytest: gap rules, `fit_facts()`, name check, LLM check with made-up answers) — the user doesn't write tests; Claude writes and maintains them when asked.
 - **Built, called by `runner/`:** `tracking/` (`read()` and dedup every run; `write_excluded` in real runs; `write_applied` waits for submission).
 - **In progress:** `runner/` — source → dedup → match → rank → generate, with `generate_limit`/`run_duration`, failure outcomes, the skip log and `python -m runner`; successes, re-check and submission not built.
-- **In progress:** `review_gate/` — the name check, called by `write_cover_letter()`; the LLM check not built.
+- **Built, called by `tailoring/`:** `review_gate/` — the name check (`write_cover_letter()`) and the LLM check (`generate()`), for the cover letter; form answers not checked yet.
 - **Design only (README, no code):** `form_automation/`.
 
 ## Decision log
@@ -266,10 +266,12 @@ Dates are when a decision was made; where a later entry supersedes an earlier on
 - **Fewer false flags:** known plurals, six generic terms, aliases (Golang, Postgres), a month whose short form is in the facts, the candidate's own location. Supersedes "a variant is a flag" (12-24). Rejected: allowing every month (a date no fact has should flag).
 - **A flag keeps its sentence** in the log and in the record's new `flagged` field; records without it load. Dedup unchanged. Rejected for now: keeping the whole flagged letter.
 - **Dry run after the fixes** (the same two Palantir postings, 61 min, exit 0, no records): nothing flagged, both letters written. No invented technology; what's left are false claims without an unknown name (`BACKLOG.md`) — the first live evidence for building the LLM check. The stack sentence didn't appear: neither requirement names a technology.
+- **LLM check built** (the user asked for the 10-08 design; `review_gate/llm_check.py`). Changed after trials on real letters: the 10-08 version (one quote per sentence and a verdict) passed both false sentences of a letter. Now one call per sentence, every claim with its own quote, no verdict from the model; code looks the quote up, in the right project's fact, and requires it to share a word with the claim. Three letters, 19 sentences: 5 of 6 false caught, 0 of 13 honest flagged, on the letters the rules were tuned on. The first finished version had caught none while all its tests passed — made-up answers test the code, not the model. Rejected: a smaller second question to the model per claim (2 of 4 right). 11–19 min per passing letter. Not yet run through `python -m runner`.
+- **Ollama on 10 threads** (the user, machine setting `LLAMA_ARG_THREADS=10`, not in this repo): on a 6.5k-token prompt ~20.5 vs. 15.5 tokens/s reading, 4.6 vs. 2.6 writing.
 
 ## Open questions
 
-- **`review_gate/`** — designed 2026-10-08, flagged = not sent since 12-23 (see `review_gate/README.md`). Name check built 12-24; the LLM check not. No longer the fix for `BACKLOG.md`'s FIX NOW item (2026-10-13).
+- **`review_gate/`** — designed 2026-10-08, flagged = not sent since 12-23 (see `review_gate/README.md`). Both checks built (12-24, 12-25). Open: every letter checked so far had at least one false sentence, so as it stands few would be sent — improve `experience`, or drop a false sentence and send the rest? No longer the fix for `BACKLOG.md`'s FIX NOW item (2026-10-13).
 - **Next steps proposed (12-16), in order:** a log line for successful generations; sourcing every ATS in one run, ranked together; `review_gate/`; the Dockerfile (Ollama on the host, `source_of_truth/`, `tracking/records/`, `runner/output/` mounted); `form_automation/` last.
 - **Form-answers call** has never run at 14B or Qwen3; first real exercise when `form_automation/` supplies questions.
 - **Fixtures** still use the old shape with `requirements` lists; move them to the normalized shape, then recalibrate — on real postings now that all three adapters exist. Since the title check (12-03), the minimum of 5 fit facts rejects some clear fits (GetYourGuide backend SE at 4).

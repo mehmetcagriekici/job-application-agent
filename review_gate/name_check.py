@@ -32,11 +32,16 @@ _MONTHS = (
 )  # fmt: skip
 
 
-# A name the model wasn't given, with the sentence it was in: the log and the
-# exclusion record are the only places a flagged letter can be judged from.
+# What a check flagged, with the sentence it was in: the log and the exclusion
+# record are the only places a flagged letter can be judged from. `name` is a name
+# the model wasn't given, or for the LLM check, what's wrong with the sentence.
 class FlaggedName(TypedDict):
     name: str
     sentence: str
+
+
+def split_sentences(text: str) -> list[str]:
+    return [s.strip() for s in _SENTENCE_END.split(text) if s.strip()]
 
 
 # Name-like by shape alone; whether a name is allowed is decided separately.
@@ -45,7 +50,7 @@ class FlaggedName(TypedDict):
 # a sentence's first word is capitalized anyway. In order, without repeats.
 def find_names(text: str) -> list[str]:
     names = []
-    for sentence in _SENTENCE_END.split(text):
+    for sentence in split_sentences(text):
         for i, word in enumerate(_WORD.findall(sentence)):
             capital_inside = any(c.isupper() for c in word[1:])
             capital_mid_sentence = i > 0 and word[0].isupper()
@@ -91,8 +96,8 @@ def check_cover_letter(
         [*(f"{f['doc_id']} {f['content']}" for f in facts), company or "", location or ""]
     )
     flagged = []
-    for sentence in _SENTENCE_END.split(experience):
+    for sentence in split_sentences(experience):
         for name in find_names(sentence):
             if not any(s in _GENERIC or is_known(s, allowed) for s in _spellings(name)):
-                flagged.append(FlaggedName(name=name, sentence=sentence.strip()))
+                flagged.append(FlaggedName(name=name, sentence=sentence))
     return flagged

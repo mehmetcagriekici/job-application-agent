@@ -70,3 +70,4 @@ known-first-party = ["matching", "tailoring", "sourcing", "tracking", "runner", 
 # prompt text is sent to the LLM verbatim -- wrapping these string literals
 # would change the prompt itself, not just its formatting
 "tailoring/prompts/*" = ["E501"]
+"review_gate/llm_check.py" = ["E501"]

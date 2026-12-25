@@ -77,7 +77,7 @@ def test_runner_logs_and_records_the_sentence(
     with caplog.at_level(logging.INFO):
         asyncio.run(runner.run("lever", 60, 0, 1, dry_run))
 
-    assert "'Java' in \"I built it in Java.\"" in caplog.text
+    assert "'Java': \"I built it in Java.\"" in caplog.text
     written = read_module.read()
     if dry_run:
         assert written == []

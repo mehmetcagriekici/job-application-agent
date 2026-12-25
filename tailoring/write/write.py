@@ -62,6 +62,11 @@ class WriteError(Enum):
     # (review_gate/name_check.py, 2026-12-24) -- write_cover_letter() returns it
     # before rendering, and logs the names
     UNSUPPORTED_NAME = "unsupported_name"
+    # the LLM check (review_gate/llm_check.py, 2026-12-25): a sentence the facts
+    # don't back, or an application that doesn't answer the posting -- generate()
+    # sets these after the letter is written
+    UNSUPPORTED_CLAIM = "unsupported_claim"
+    IRRELEVANT = "irrelevant"
 
 
 # How a failure affects the posting (decided 2026-10-07). Content failures are
@@ -87,6 +92,8 @@ CONTENT_FAILURES = frozenset(
         WriteError.NO_PROJECTS,
         # a failed check: not sent, and excluded for good (decided 2026-12-23)
         WriteError.UNSUPPORTED_NAME,
+        WriteError.UNSUPPORTED_CLAIM,
+        WriteError.IRRELEVANT,
     }
 )
 INFRASTRUCTURE_FAILURES = frozenset({WriteError.LLM_FAILURE, WriteError.RENDER_FAILURE})
@@ -102,7 +109,7 @@ class WriteResult:
     path: str | None
     error: WriteError | None = None
     content: "Resume | CoverLetter | None" = None
-    # UNSUPPORTED_NAME only: each name the check flagged, with its sentence -- the
+    # a failed review_gate check only: what was flagged, with its sentence -- the
     # letter itself isn't kept, so this is all there is to judge the flag by
     flagged: list[FlaggedName] = field(default_factory=list)
 

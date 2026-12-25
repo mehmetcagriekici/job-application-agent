@@ -16,7 +16,7 @@ Runs on a candidate profile in `source_of_truth/` (git-ignored). The repository 
 | [`tailoring/`](tailoring/README.md) | Built, in use | Generates per-job resume/cover letter and screening-question answers |
 | [`form_automation/`](form_automation/README.md) | Planned | Per-ATS form-filling and submission |
 | [`tracking/`](tracking/README.md) | Built | Records of applied/excluded postings; dedup after sourcing |
-| [`review_gate/`](review_gate/README.md) | In progress (name check built, LLM check not) | Checks generated materials for honesty/relevance before submission |
+| [`review_gate/`](review_gate/README.md) | Built for the cover letter | Checks generated materials for honesty/relevance before submission |
 | [`runner/`](runner/README.md) | In progress | The run loop: source → dedup → match → rank → generate (no submission yet) |
 
 `tailoring/` splits further into `llm/`, `prompts/`, `write/`, and `gaps/` submodules.

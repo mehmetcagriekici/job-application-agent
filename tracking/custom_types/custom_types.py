@@ -13,6 +13,8 @@ class ExclusionReason(Enum):
     # tailoring's WriteError names -- the runner looks reasons up by name
     NO_PROJECTS = "NO_PROJECTS"
     UNSUPPORTED_NAME = "UNSUPPORTED_NAME"
+    UNSUPPORTED_CLAIM = "UNSUPPORTED_CLAIM"
+    IRRELEVANT = "IRRELEVANT"
 
 
 class Record(TypedDict):
@@ -23,8 +25,8 @@ class Record(TypedDict):
     kind: Literal["applied", "excluded"]
     reason: ExclusionReason | None
     date: datetime
-    # UNSUPPORTED_NAME only: the flagged names and their sentences, to judge the
-    # flag by. Empty otherwise, and for records written before 2026-12-25.
+    # A failed review_gate check only: what was flagged, with its sentence, to
+    # judge the flag by. Empty otherwise, and for records written before 2026-12-25.
     flagged: list[FlaggedName]
 
 

@@ -96,7 +96,7 @@ async def run(
             failure = failed_step(generate_result)
             if failure is not None:
                 label, error = failure
-                # only the cover letter is name-checked; [] for every other failure
+                # only the cover letter is checked; [] for every other failure
                 letter = generate_result.cover_letter
                 flagged = letter.flagged if letter is not None else []
                 if not dry_run and error in CONTENT_FAILURES:
@@ -105,7 +105,7 @@ async def run(
                     what=f"skipping post {post['id']}",
                     reason=error,
                     detail=f"{label} failed" + "".join(
-                        f' -- {f["name"]!r} in "{f["sentence"]}"' for f in flagged),
+                        f' -- {f["name"]!r}: "{f["sentence"]}"' for f in flagged),
                     ))
                 if error in INFRASTRUCTURE_FAILURES:
                     raise InfrastructureError(f"{post['id']}: {label} failed ({error.name})", error)
