@@ -280,6 +280,9 @@ Dates are when a decision was made; where a later entry supersedes an earlier on
 - **Finished applications are logged** (`GENERATED …`, with the dropped sentences), and **a document over one page is excluded** (decided 12-23, now wired) and ends its application at once, instead of generating what won't be sent.
 - Both resumes match `profile.json` word for word, one page. One was ~15% empty at one bullet per project; `write_resume()` now adds a bullet where there's room (the user).
 - **`planning_process` stays in the letter's facts** (the user), though a letter said "iterated rapidly using an AI coding tool" from it.
+- **First full dry run over every ATS** (`python -m runner --limit 3`, ~67 min, exit 0, no records): GitLab twice and trivago, three letters sent-ready, none about the wrong project any more. Left: gRPC given as in use (trivago), "validation at every stage" and "seamless switching" (GitLab), and no letter mentioned the missing professional experience.
+- **Asking for production experience raises the experience gap** (the user), as does "experience as a software engineer": all three postings above asked for it without years or the word "professional". Only when the sentence asks it of the candidate. On that day's 502 postings it adds 34 to the 275 already raised; its few wrong hits ("live AV production") were on titles the filter rejects.
+- **What doesn't exist yet is marked "(planned)" in the profile** (the user) — supersedes keeping `gRPC` as is (12-22). All eight projects' stacks checked against their repositories: only BlightSanest's gRPC is missing, plus its pub/sub service, named in a bullet. AWS isn't marked: the S3 and Bedrock code exists, though Bedrock has only been tested with mocks. BlightSanest's description and its Bedrock bullet now say so too: being built, not yet tested live. The stack sentence skips entries marked "(planned)".
 
 ## Open questions
 

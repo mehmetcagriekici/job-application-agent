@@ -214,6 +214,96 @@ CASES = [
         True,
         id="four-year-degree-with-years-requirement",
     ),
+    # 2026-12-31: experience asked for without years. Real postings' wording, except
+    # the developer-experience line, which guards the other direction.
+    pytest.param(
+        {
+            "description": (
+                "Experience taking backend features from design into production, discussing "
+                "implementation trade-offs, and knowing when to ask for guidance."
+            )
+        },
+        EXPERIENCE,
+        True,
+        id="gitlab-features-into-production",
+    ),
+    pytest.param(
+        {
+            "description": (
+                "Experience building and maintaining production Python applications, such as "
+                "command-line tools."
+            )
+        },
+        EXPERIENCE,
+        True,
+        id="gitlab-production-python-applications",
+    ),
+    pytest.param(
+        {
+            "description": (
+                "Experience operating Kubernetes in production across cloud and on-premises "
+                "environments."
+            )
+        },
+        EXPERIENCE,
+        True,
+        id="trivago-kubernetes-in-production",
+    ),
+    pytest.param(
+        {
+            "description": (
+                "Have substantial experience as a software engineer, with strong Python "
+                "experience"
+            )
+        },
+        EXPERIENCE,
+        True,
+        id="doctolib-experience-as-an-engineer",
+    ),
+    pytest.param(
+        {
+            "description": (
+                "You'll start with well-defined tasks and hands-on guidance, building "
+                "practical experience with backend architecture, databases, testing, and how "
+                "software runs in production."
+            )
+        },
+        EXPERIENCE,
+        False,
+        id="gitlab-experience-the-job-gives",
+    ),
+    pytest.param(
+        {
+            "description": (
+                "You'll work in small, autonomous teams with direct access to production, "
+                "where your choices have measurable impact."
+            )
+        },
+        EXPERIENCE,
+        False,
+        id="trivago-access-to-production",
+    ),
+    pytest.param(
+        {
+            "description": (
+                "Our Developer Experience group runs the platforms our engineers use in "
+                "production."
+            )
+        },
+        EXPERIENCE,
+        False,
+        id="developer-experience-team-in-production",
+    ),
+    pytest.param(
+        {
+            "description": (
+                "Coding experience, ideally in Go or Rust."
+            )
+        },
+        EXPERIENCE,
+        False,
+        id="plain-coding-experience",
+    ),
 ]
 
 

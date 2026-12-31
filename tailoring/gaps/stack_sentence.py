@@ -7,8 +7,11 @@ _MAX_PROJECTS = 3
 
 
 # A stack entry's technologies: "Python (FastAPI, Sentence Transformers)" is
-# Python, FastAPI and Sentence Transformers.
+# Python, FastAPI and Sentence Transformers. "gRPC (planned)" is none: it's not
+# used yet, so the letter can't say it was.
 def _technologies(entry: str) -> list[str]:
+    if "(planned)" in entry.lower():
+        return []
     return [part.strip() for part in re.split(r"[(),/]", entry) if part.strip()]
 
 

@@ -124,6 +124,22 @@ _PROFESSIONAL_EXPERIENCE = re.compile(
     r"\b(?:professional|work|industry|commercial|paid)\s+experience\b", re.I
 )
 
+# Experience asked for without years or the word "professional" (2026-12-31):
+# with production ("Experience operating Kubernetes in production") or in the job
+# itself ("substantial experience as a software engineer"). Read per sentence, and
+# "production" must come after "experience": alone it's in most postings ("access
+# to production"). Not experience the job gives ("building practical experience
+# with ..."), nor "developer experience", which is a kind of work, not a
+# requirement.
+_UNSTATED_PROFESSIONAL = re.compile(
+    r"(?<!developer )(?<!user )(?<!customer )(?<!product )\bexperience\b"
+    r"(?:.*\bproduction\b|\s+as\s+an?\s[^.,;]*\b(?:engineer|developer)\b)",
+    re.I,
+)
+_EXPERIENCE_GAINED = re.compile(
+    r"\b(?:build|building|gain|gaining|get|getting)\s+(?:[\w-]+\s+){0,2}experience\b", re.I
+)
+
 
 # Raising and quoting are separate. Any years line raises the gap (the safe
 # direction, even for "Acme celebrates 25 years of innovation"), but only a
@@ -149,6 +165,9 @@ def _no_professional_experience(job_posting: Posting, text: str) -> tuple[bool, 
     phrase = _first_match(_PROFESSIONAL_EXPERIENCE, text)
     if phrase:
         return True, f"posting asks for {phrase!r}", []
+    for line, _ in _candidate_lines(job_posting):
+        if _UNSTATED_PROFESSIONAL.search(line) and not _EXPERIENCE_GAINED.search(line):
+            return True, f"posting asks for experience on the job: {line!r}", []
     return False, "posting doesn't ask for years of or professional experience", []
 
 

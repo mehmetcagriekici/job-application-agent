@@ -41,3 +41,10 @@ def test_no_requirement_no_sentence() -> None:
 def test_technologies_in_parentheses_and_at_most_three_projects() -> None:
     projects = [{"name": n, "stack": ["Python (FastAPI, Celery)"]} for n in ("A", "B", "C", "D")]
     assert stack_sentence(["2+ years with FastAPI"], projects) == "I've used FastAPI in A, B and C."
+
+
+# 2026-12-31: a letter listed gRPC as part of a project where it's only planned
+def test_a_planned_technology_is_not_claimed() -> None:
+    projects = [{"name": "A", "stack": ["Go", "gRPC (planned)"]}]
+    assert stack_sentence(["3+ years with gRPC"], projects) is None
+    assert stack_sentence(["3+ years with Go and gRPC"], projects) == "I've used Go in A."
