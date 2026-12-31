@@ -1,6 +1,6 @@
 # runner
 
-The run loop: calls every built module in order for one ATS (one run covering every ATS, ranked together, is decided but not built — see `../README.md`'s Deployment model). The only module that imports all the others — none of them imports it.
+The run loop: calls every built module in order for every ATS, ranked together (since 2026-12-31), or for one. The only module that imports all the others — none of them imports it.
 
 **Language: Python** — `run()` lives in the shared Python service (decided 2026-10-07: Python owns the run loop). It's started by hand — v1 has no orchestrator above it (2026-12-16).
 
@@ -9,10 +9,10 @@ The run loop: calls every built module in order for one ATS (one run covering ev
 ## `run(ats, run_duration, application_cap, generate_limit, dry_run)`
 
 1. **Load once per run** from `../source_of_truth/`: `profile.json` (a dict) and `known-gaps.json`'s `known_gaps` list — `generate()` raises on an empty list, and the whole file's dict would break every gap lookup. A malformed file raises `ValueError`.
-2. **Source** — `source(ats)` → postings + sourcing skips.
+2. **Source** — `source(name)` for each ATS in `ats` (a list), into one list of postings and one of skips, before anything else looks at them: dedup also catches a job posted on two ATSs (the first one sourced is kept).
 3. **Dedup** — `dedup(postings, read())` → kept + dedup skips.
 4. **Match** — `evaluate_posting()` per posting, kept as `(Posting, MatchResult)` pairs (the result doesn't carry its posting); only `passed` ones go on.
-5. **Rank** — most fit facts, then newest `posted_at`, then `id` ascending. Two stable sorts: id first, then (fact count, date) descending.
+5. **Rank** — most fit facts, then newest `posted_at`, then `id` ascending. Two stable sorts: id first, then (fact count, date) descending. The whole ranking is logged, one `RANKED {place} | {n} facts | {company} | {title} | {id}` line each.
 6. **Generate, top down** — `generate(result["matching_facts"], posting, profile, [], known_gaps, OUTPUT_DIR)`. `questions` is `[]` until `form_automation/` reads application forms; `generate()` then skips the form-answers call. Before each call: stop at `generate_limit` attempts (every attempt counts, whatever its outcome) or when `run_duration` seconds have passed (`time.monotonic()`), checked before the call so a ~1 h call never starts just before a limit.
 7. **Handle the outcome** of each `generate()` (below).
 8. **Log every skip** — sourcing, dedup and generation — at `INFO`, in a `finally` around the generation loop, so a run that ends on an exception still logs what it collected.
@@ -52,9 +52,13 @@ The run's report is its log, not a file: no later run reads a skip (unlike an ex
 From the repository root:
 
 ```
-python -m runner greenhouse --limit 1            # dry run (the default): no records
-python -m runner greenhouse --limit 3 --real     # content failures write exclusions
+python -m runner --limit 1            # every ATS, ranked together; a dry run (the default): no records
+python -m runner lever --limit 1      # only that ATS, for a quick test
+python -m runner --limit 0            # source, match and rank only, no generation (minutes)
+python -m runner --limit 3 --real     # content failures write exclusions
 ```
+
+Without an ATS it covers every one that has an adapter (`sourcing/source.py`'s `adapters`).
 
 `--limit` (default 1), `--duration` seconds (default 3 h), `--cap` (unused yet), `--real` (opt-in, so a forgotten flag never writes permanent records). It configures logging (`INFO`, timestamp, logger name); `run()` and the other modules only log.
 

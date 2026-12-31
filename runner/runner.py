@@ -7,7 +7,7 @@ from pathlib import Path
 from matching.custom_types.custom_types import MatchResult
 from matching.matcher.matcher import evaluate_posting
 from runner.custom_types.custom_types import GenerationSkip, InfrastructureError
-from sourcing.custom_types.posting import Posting
+from sourcing.custom_types.posting import Posting, Skip
 from sourcing.source import source
 from tailoring.generate import GenerateResult, generate
 from tailoring.write.write import CONTENT_FAILURES, INFRASTRUCTURE_FAILURES, WriteError
@@ -68,7 +68,7 @@ def log_generated(post: Posting, result: GenerateResult) -> None:
 
 
 async def run(
-        ats: str,
+        ats: list[str],
         run_duration: int,
         application_cap: int,
         generate_limit: int,
@@ -81,7 +81,14 @@ async def run(
     known_gaps = load_json("known-gaps")
     if not isinstance(known_gaps, dict) or not isinstance(known_gaps.get("known_gaps"), list):
         raise ValueError("known-gaps.json from source of truth is invalid")
-    posts, skips = await source(ats)
+    # One list from every ATS before anything else looks at it: dedup catches a job
+    # posted on two of them, and the best posting is the best on all of them.
+    posts: list[Posting] = []
+    skips: list[Skip] = []
+    for name in ats:
+        found, not_found = await source(name)
+        posts += found
+        skips += not_found
     records = tr_read()
     dup_posts, dup_skips = dedup(posts, records)
     passing_posts_and_results: list[tuple[Posting, MatchResult]] = []
@@ -96,6 +103,12 @@ async def run(
              pr[0]["posted_at"].timestamp() if pr[0]["posted_at"] else 0,
              ),
             reverse=True)
+    # the ranking as it stands, so the log shows what was next when a run ends early
+    for place, (p, r) in enumerate(passing_posts_and_results, 1):
+        logger.info(
+            "RANKED %d | %d facts | %s | %s | %s",
+            place, r["matching_fact_count"], p["company"], p["title"], p["id"],
+        )
     attempts = 0
     generation_skips: list[GenerationSkip] = []
     try:

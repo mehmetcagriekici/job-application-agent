@@ -75,7 +75,7 @@ def test_runner_logs_and_records_the_sentence(
     monkeypatch.setattr(runner, "evaluate_posting", lambda post, folder: passed)
 
     with caplog.at_level(logging.INFO):
-        asyncio.run(runner.run("lever", 60, 0, 1, dry_run))
+        asyncio.run(runner.run(["lever"], 60, 0, 1, dry_run))
 
     assert "'Java': \"I built it in Java.\"" in caplog.text
     written = read_module.read()

@@ -36,7 +36,7 @@ A duplicate check against `tracking/` runs right after sourcing, before matching
 
 v1 runs as **one Docker container** on the user's own machine, for hours at a time (decided 2026-12-16 — supersedes the earlier local-k8s design). Inside it, one runner process covers every v1 ATS (Greenhouse, Ashby, Lever), ranking their postings together; LinkedIn/Glassdoor are out of scope. Ollama runs on the host, not in the container. `source_of_truth/`, `tracking/records/` and `runner/output/` are mounted in: the profile read-only, the other two read-write. Several parallel instances are out for v1 — one CPU model serializes generation anyway, and `tracking/` assumes a single writing process. The user starts runs by hand and reads the end-of-run report afterward — this isn't a hands-off system.
 
-**Not built yet:** the Dockerfile, and one run covering every ATS — today `python -m runner <ats>` runs one ATS from a local `.venv` (see `runner/README.md`).
+**Not built yet:** the Dockerfile — today `python -m runner` runs from a local `.venv` (see `runner/README.md`).
 
 ## Run lifecycle
 

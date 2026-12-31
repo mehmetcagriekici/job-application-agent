@@ -1,4 +1,5 @@
-"""The runner's outcomes, with generate() made up (2026-12-31). Records go to a
+"""The runner's ranking and outcomes, with sourcing and generate() made up
+(2026-12-31). Records go to a
 temporary folder, never to tracking/records/."""
 
 import asyncio
@@ -10,6 +11,7 @@ from typing import cast
 import pytest
 
 from review_gate.name_check import FlaggedName
+from runner import __main__ as command
 from runner import runner
 from sourcing.custom_types.posting import Posting
 from tailoring.generate import GenerateResult
@@ -47,7 +49,7 @@ def _run(
     monkeypatch.setattr(runner, "generate", fake_generate)
     passed = {"passed": True, "matching_fact_count": 5, "matching_facts": []}
     monkeypatch.setattr(runner, "evaluate_posting", lambda post, folder: passed)
-    asyncio.run(runner.run("lever", 60, 0, len(results), dry_run))
+    asyncio.run(runner.run(["lever"], 60, 0, len(results), dry_run))
     return read_module.read()
 
 
@@ -84,3 +86,83 @@ def test_a_finished_application_is_logged_with_what_was_dropped(
     )
     assert lines[i + 1] == "  dropped from its letter: It uses Rust and NATS."
     assert [r["id"] for r in written] == ["b"]  # nothing is submitted, so no record for a
+
+
+def _posting(id: str, title: str, facts: int, day: int = 20, company: str = "Acme") -> Posting:
+    posted = datetime(2026, 12, day, tzinfo=timezone.utc)
+    post = {**_post(id), "title": title, "company": company, "posted_at": posted, "raw": facts}
+    return cast(Posting, post)
+
+
+def _generated(
+    monkeypatch: pytest.MonkeyPatch, sites: dict[str, list[Posting]], ats: list[str], limit: int = 9
+) -> list[str]:
+    """The ids generate() was called for, in order."""
+    order: list[str] = []
+
+    async def fake_source(name: str) -> tuple[list[Posting], list]:
+        return sites[name], []
+
+    async def fake_generate(facts: object, post: Posting, *_: object) -> GenerateResult:
+        order.append(str(post["id"]))
+        return GenerateResult(resume=WriteResult("r"), cover_letter=WriteResult("c"))
+
+    # `raw` carries the made-up number of matching facts; under 5 doesn't pass
+    def fake_match(post: Posting, folder: str) -> dict:
+        n = cast(int, post["raw"])
+        return {"passed": n >= 5, "matching_fact_count": n, "matching_facts": []}
+
+    monkeypatch.setattr(runner, "source", fake_source)
+    monkeypatch.setattr(runner, "generate", fake_generate)
+    monkeypatch.setattr(runner, "evaluate_posting", fake_match)
+    asyncio.run(runner.run(ats, 60, 0, limit, True))
+    return order
+
+
+SITES = {
+    "greenhouse": [_posting("g1", "A", 6), _posting("g2", "B", 9), _posting("g3", "C", 4)],
+    "ashby": [_posting("a1", "D", 8, day=10), _posting("a2", "E", 8, day=22)],
+    "lever": [_posting("l1", "F", 10)],
+}
+
+
+def test_postings_from_every_ats_are_ranked_together(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    with caplog.at_level(logging.INFO):
+        order = _generated(monkeypatch, SITES, list(SITES))
+    # most facts first, then the newest; g3 doesn't pass
+    assert order == ["l1", "g2", "a2", "a1", "g1"]
+    ranked = [m for r in caplog.records if (m := r.getMessage()).startswith("RANKED")]
+    assert ranked[0] == "RANKED 1 | 10 facts | Acme | F | l1" and len(ranked) == 5
+
+
+def test_the_limit_counts_across_every_ats(monkeypatch: pytest.MonkeyPatch) -> None:
+    assert _generated(monkeypatch, SITES, list(SITES), limit=2) == ["l1", "g2"]
+
+
+def test_one_ats_can_still_be_run_alone(monkeypatch: pytest.MonkeyPatch) -> None:
+    assert _generated(monkeypatch, SITES, ["ashby"]) == ["a2", "a1"]
+
+
+def test_a_job_on_two_ats_is_generated_once(monkeypatch: pytest.MonkeyPatch) -> None:
+    sites = {
+        "greenhouse": [_posting("g1", "Engineer", 6)],
+        "lever": [_posting("l1", "engineer", 9)],
+    }
+    assert _generated(monkeypatch, sites, ["greenhouse", "lever"]) == ["g1"]
+
+
+@pytest.mark.parametrize(
+    ("args", "ats"), [([], ["greenhouse", "ashby", "lever"]), (["lever"], ["lever"])]
+)
+def test_the_command_line(monkeypatch: pytest.MonkeyPatch, args: list[str], ats: list[str]) -> None:
+    called: dict = {}
+
+    async def fake_run(ats: list[str], **options: object) -> None:
+        called.update(options, ats=ats)
+
+    monkeypatch.setattr(command, "run", fake_run)
+    monkeypatch.setattr("sys.argv", ["runner", *args])
+    command.main()
+    assert called["ats"] == ats and called["dry_run"] is True
