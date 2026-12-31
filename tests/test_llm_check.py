@@ -28,7 +28,7 @@ TRACKER, RECIPES = PROFILE["projects"][0], PROFILE["projects"][1]
 QUOTE = "tracks parcels through status updates from several mock carriers"
 OTHER_QUOTE = " ".join(RECIPES["description"].split()[:6])
 HONEST = "I built Parcel Tracker API, which follows parcels across mock carriers."
-FALSE = "It runs in a production-like environment."
+FALSE = "It sends text messages to customers."
 
 
 def _claim(quote: str = QUOTE, fact: str = "f1", claim: str = "watches parcels move") -> dict:
@@ -39,7 +39,7 @@ def _answer(*claims: dict, about: tuple[str, ...] = ("f1",)) -> dict:
     return {"about": list(about), "claims": list(claims)}
 
 
-NO_FACT = _answer(_claim("", "none", "production-like environment"))
+NO_FACT = _answer(_claim("", "none", "sends text messages to customers"))
 
 
 def _flags(answer: dict, facts: list[dict] = FACTS) -> list[str]:
@@ -251,6 +251,24 @@ def test_an_invented_name_drops_its_sentence_without_a_call(monkeypatch, tmp_pat
     assert names == ["Rust (not in the facts)", "NATS (not in the facts)"]
     assert len(calls) == 4 and all("Rust" not in prompt for _, prompt in calls)
     assert "Rust" not in next(tmp_path.glob("*cover_letter.pdf")).read_text()
+
+
+def test_a_strengthened_sentence_is_dropped_without_a_call(monkeypatch, tmp_path) -> None:
+    letter = f"{HONEST} It switches carriers seamlessly. {TWO} {OTHER}"
+    sent, calls = _generate(monkeypatch, tmp_path, letter, [TRUE, TRUE, TRUE_2, YES])
+    assert sent.error is None and len(calls) == 4
+    assert _text(sent) == f"{HONEST} {TWO} {OTHER}"
+    assert [f["name"] for f in sent.flagged] == ["seamlessly (stronger than the facts)"]
+
+
+def test_another_projects_strong_word_does_not_count(monkeypatch, tmp_path) -> None:
+    facts = [dict(f) for f in FACTS]
+    recipes = {**RECIPES, "description": RECIPES["description"] + " It is robust."}
+    facts[1]["content"] = json.dumps(recipes)
+    monkeypatch.setitem(globals(), "FACTS", facts)
+    letter = f"{HONEST} It is robust. {TWO} {OTHER} It is robust."
+    sent, _ = _generate(monkeypatch, tmp_path, letter, [TRUE, TRUE, TRUE_2, TRUE_2, YES])
+    assert _text(sent) == f"{HONEST} {TWO} {OTHER} It is robust."
 
 
 def test_the_company_and_the_candidates_location_are_no_invention(monkeypatch, tmp_path) -> None:

@@ -21,7 +21,12 @@ from review_gate.llm_check import (
     read_honesty,
     read_relevance,
 )
-from review_gate.name_check import FlaggedName, check_cover_letter, split_sentences
+from review_gate.name_check import (
+    FlaggedName,
+    check_cover_letter,
+    find_strengthening,
+    split_sentences,
+)
 from sourcing.custom_types.posting import Posting
 from tailoring.gaps.gaps import GapDecision, decide_gaps
 from tailoring.gaps.stack_sentence import stack_sentence
@@ -202,10 +207,10 @@ class _Review:
 
 
 # The review_gate checks on the letter's model-written text, sentence by sentence:
-# first the name check, in code, then one LLM call for false claims. A sentence
-# that fails either is dropped and the rest is kept, so one bad sentence doesn't
-# cost the job. Then relevance, on what's left. Temperature 0, since a check
-# should give the same answer twice.
+# first the name check and the strengthening words, in code, then one LLM call for
+# false claims. A sentence that fails any is dropped and the rest is kept, so one
+# bad sentence doesn't cost the job. Then relevance, on what's left. Temperature 0,
+# since a check should give the same answer twice.
 async def _review_letter(
     experience: str,
     projects: list[str],
@@ -241,6 +246,21 @@ async def _review_letter(
                     for f in invented
                 ]
                 continue
+            # the facts of the project it's about, and those tied to no project; not
+            # the preferences, which say what the candidate wants
+            about = projects_named(sentence, facts) or last_named
+            own = [
+                f for f in facts
+                if f["doc_id"] in about or not f["doc_id"].startswith(("project:", "preference:"))
+            ]  # fmt: skip
+            stronger = find_strengthening(sentence, own if about else facts)
+            if stronger:
+                flagged += [
+                    FlaggedName(name=f"{word} (stronger than the facts)", sentence=sentence)
+                    for word in stronger
+                ]
+                too_little = WriteError.UNSUPPORTED_CLAIM
+                continue
             # checked against the kept text, not the whole draft
             response, error = await _call_llm(
                 "honesty check",
@@ -266,14 +286,13 @@ async def _review_letter(
             # of the project before (2026-12-31: a hackathon agent got another
             # project's whole architecture that way).
             backed = projects_backed(response, facts)
-            means = projects_named(sentence, facts) or last_named
-            if backed and not backed & means:
+            if backed and not backed & about:
                 flagged.append(
                     FlaggedName(name="its project isn't the last one named", sentence=sentence)
                 )
                 too_little = WriteError.UNSUPPORTED_CLAIM
                 continue
-            last_named = means
+            last_named = about
             kept[-1].append(sentence)
             covered |= backed
 

@@ -1,5 +1,6 @@
-# The Controller's code check: names in the cover letter's model-written text
-# that the model wasn't given. No LLM, no files -- see README.md.
+# The Controller's code checks on the cover letter's model-written text: names the
+# model wasn't given, and words stronger than the facts. No LLM, no files -- see
+# README.md.
 
 import re
 from typing import TypedDict
@@ -31,6 +32,35 @@ _MONTHS = (
     "january", "february", "march", "april", "may", "june",
     "july", "august", "september", "october", "november", "december",
 )  # fmt: skip
+
+
+# Words that make a claim stronger than its fact, one pattern per family. The LLM
+# check misses them inside a sentence whose rest is true: "I have worked
+# extensively on X" has a real quote about X. Kept short, from words real letters
+# used and the ones the prompt forbids. Not "significantly" or "every": honest
+# sentences use those ("significantly, from 800MB to 68MB").
+_STRENGTHENING = [
+    re.compile(rf"(?<![\w-])(?:{family})(?![\w-])", re.I)
+    for family in (
+        r"extensive(?:ly)?",
+        r"seamless(?:ly)?",
+        r"robust(?:ly|ness)?",
+        r"scalab(?:le|ly|ility)",
+        r"at scale|large-scale",
+        r"production",
+        r"production-\w+",
+        r"enterprise(?:-\w+)?",
+        r"high-performance",
+        r"hands-on",
+        r"proven",
+        r"expert(?:ise|ly)?",
+        r"experienced",
+        r"highly",
+        r"strong(?:ly)?(?!\s+typ)",
+        r"deep(?:ly)?(?!\s+learning)",
+        r"cutting-edge|state-of-the-art",
+    )
+]
 
 
 # What a check flagged, with the sentence it was in: the log and the exclusion
@@ -80,6 +110,19 @@ def _spellings(name: str) -> list[str]:
     if name.lower() in _MONTHS:
         spellings.append(name[:3])
     return spellings
+
+
+# The strengthening words in a sentence that the facts don't use, in any form of
+# the same word: "robustly" in a fact allows "robust". `facts` should be the ones
+# the sentence is about, or another project's "robust" would allow this one's.
+def find_strengthening(sentence: str, facts: list[dict]) -> list[str]:
+    text = "\n".join(f["content"] for f in facts)
+    found = [
+        match
+        for family in _STRENGTHENING
+        if (match := family.search(sentence)) and not family.search(text)
+    ]
+    return [m.group(0) for m in sorted(found, key=lambda m: m.start())]
 
 
 # The names in a cover letter's model-written text that the model wasn't given,

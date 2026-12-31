@@ -10,7 +10,7 @@ import pytest
 
 from matching.document_builder.document_builder import build_source_of_truth_documents
 from matching.matcher.matcher import is_fit_fact
-from review_gate.name_check import check_cover_letter, find_names, is_known
+from review_gate.name_check import check_cover_letter, find_names, find_strengthening, is_known
 from tailoring.write import write
 from tailoring.write.write import CONTENT_FAILURES, WriteResult
 from tracking.custom_types.custom_types import ExclusionReason
@@ -166,3 +166,33 @@ def test_a_stack_gap_from_the_model_never_reaches_the_letter(
 def test_every_content_failure_has_an_exclusion_reason() -> None:
     # the runner does ExclusionReason[error.name]; a missing name would crash it
     assert {e.name for e in CONTENT_FAILURES} <= {r.name for r in ExclusionReason}
+
+
+PLAIN = [{"doc_id": "project:A", "content": "A RAG class with an injected provider, in Go."}]
+
+
+@pytest.mark.parametrize(
+    ("sentence", "words"),
+    [
+        # real letters, 2026-12-17 to 2026-12-31
+        ("I have worked extensively on the Health-records RAG API project.", ["extensively"]),
+        ("The provider is injected to allow seamless switching.", ["seamless"]),
+        ("I built systems that combine robust backend infrastructure.", ["robust"]),
+        ("These reflect hands-on experience in production-like environments.",
+         ["hands-on", "production-like"]),
+        ("I designed scalable services in Go that run in production.", ["scalable", "production"]),
+        # honest ones from the same letters
+        ("I reduced Docker image sizes significantly, from 800MB to 68MB.", []),
+        ("Every output field is validated against a strict enum set.", []),
+        ("It uses strongly typed messages and a deep learning model.", []),
+    ],
+)  # fmt: skip
+def test_words_stronger_than_the_facts(sentence: str, words: list[str]) -> None:
+    assert find_strengthening(sentence, PLAIN) == words
+
+
+def test_a_strong_word_is_fine_if_the_fact_has_it() -> None:
+    facts = [{"doc_id": "project:A", "content": "Bedrock (for production), robustly tested"}]
+    assert find_strengthening("Bedrock is for production, with robust tests.", facts) == []
+    # "production" in a fact doesn't make anything production-like
+    assert find_strengthening("It ran in a production-like setup.", facts) == ["production-like"]
