@@ -6,7 +6,7 @@ To use your own profile, create `source_of_truth/` next to this folder with the 
 
 ## Files
 
-- **`profile.json`** — personal details (fill the resume and letter headers), summary, skills, projects, certifications, education, `job_preferences` (answers to deterministic screening questions: salary, visa, notice period, languages) and `eeo`.
+- **`profile.json`** — personal details (fill the resume and letter headers), summary, skills, projects, certifications, education, `job_preferences` (answers to deterministic screening questions: salary, visa, notice period, languages), `eeo`, and `screening_answers` (answers to questions real forms ask besides those: preferred name, employer agreements, start date, how you heard about the job, expected salary, self-ratings, production experience; for `form_automation/`, not read by anything yet).
 - **`projects-detail.json`** — deeper material per project (planning, structure, turning points), merged with `profile.json`'s `projects` by name. A project without an entry here still works; matching logs a warning.
 - **`general-stories.json`** — anecdotes not tied to one project, for behavioral questions.
 - **`known-gaps.json`** — the candidate's recurring gaps. The four `gap` ids are fixed (the rules in `../tailoring/gaps/` are keyed on them); `text` goes into a cover letter word for word when the posting asks for what's missing; `guidance` never reaches a letter.

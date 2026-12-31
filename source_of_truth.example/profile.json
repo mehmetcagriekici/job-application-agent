@@ -109,5 +109,15 @@
     "race_ethnicity": {"value": "decline to state", "note": "Declining to state is always a valid answer."},
     "sexual_orientation": {"value": "decline to state", "policy": "Answer only if asked; never volunteer."}
   },
-  "screening_answers": {}
+  "screening_answers": {
+    "preferred_first_name": "Deniz",
+    "bound_by_employer_agreement": false,
+    "worked_at_company_before": false,
+    "start_date": "immediate",
+    "heard_about_us": "job board",
+    "contact_about_other_jobs": false,
+    "expected_salary": {"amount": 32000, "currency": "EUR", "period": "year", "type": "gross"},
+    "skill_ratings": {"scale": "0 (no experience) to 5 (expert)", "Python": 3, "Go": 4, "TypeScript": 2},
+    "production_experience": "none"
+  }
 }

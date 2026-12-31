@@ -11,7 +11,7 @@ logger = logging.getLogger(__name__)
 # - profile["personal"] (contact info, not a fit signal)
 # - profile["eeo"] (demographic/compliance answers — kept out of a semantic
 #   "fit" search so protected-characteristic text can never influence a match score)
-# - profile["screening_answers"] (generated per-application, not a stored fact)
+# - profile["screening_answers"] (answers to form questions, not a fit signal)
 # - profile["work_experience"] (currently empty)
 
 

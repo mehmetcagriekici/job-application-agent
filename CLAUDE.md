@@ -286,6 +286,7 @@ Dates are when a decision was made; where a later entry supersedes an earlier on
 - **Strengthening words are caught in code, by a short list** (the user asked for the step; the list is Claude's suggestion): "I have worked extensively on X" passes the LLM check because the rest is true. A word on the list drops its sentence unless the project's own facts use it. Rejected: another LLM question (it already misses these); deleting only the word (code would be rewriting the model's sentences).
 - **Runner tests completed:** the run-duration stop, a run ending without a record when Ollama or the renderer fails, and only real runs writing exclusions, for every content failure. The stack sentence skips entries marked "(planned)".
 - **`form_automation/` is built in Python for v1** (the user), not as a separate TypeScript service — supersedes 07-20 and the bridge to it, the only reason Go was still planned (12-16). One language, one process, `runner/` calls it directly, and Playwright is already installed for the PDFs.
+- **Answers to common form questions stored in `profile.json`'s `screening_answers`** (the user), after reading the public forms of that day's three postings; matching doesn't index them. A posting only open to residents of another country is **not** skipped (the user; Claude had suggested it): its form is answered truthfully.
 
 ## Open questions
 
