@@ -1,6 +1,6 @@
 # sourcing
 
-Pulls job listings from ATS-backed career pages (Greenhouse, Ashby, Lever) — v1 scope; LinkedIn/Glassdoor/JobLeads are excluded. Per-ATS adapters. `form_automation/` (TypeScript) needs to know the same ATS's structure, but can't share this Python code — only what's learned about each ATS.
+Pulls job listings from ATS-backed career pages (Greenhouse, Ashby, Lever) — v1 scope; LinkedIn/Glassdoor/JobLeads are excluded. Per-ATS adapters. `form_automation/` (not built yet, Python too) needs to know the same ATSs' structure, so it can share code with this module.
 
 **Language: Python** — an internal module of the shared Python service (see `../README.md`). A run fetches once, at the start (see `../README.md`'s Run lifecycle).
 

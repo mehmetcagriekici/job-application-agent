@@ -285,11 +285,12 @@ Dates are when a decision was made; where a later entry supersedes an earlier on
 - **What doesn't exist yet is marked "(planned)" in the profile** (the user) — supersedes keeping `gRPC` as is (12-22). All eight projects' stacks checked against their repositories: only BlightSanest's gRPC is missing, plus its pub/sub service, named in a bullet. AWS isn't marked: the S3 and Bedrock code exists, though Bedrock has only been tested with mocks. BlightSanest's description and its Bedrock bullet now say so too: being built, not yet tested live.
 - **Strengthening words are caught in code, by a short list** (the user asked for the step; the list is Claude's suggestion): "I have worked extensively on X" passes the LLM check because the rest is true. A word on the list drops its sentence unless the project's own facts use it. Rejected: another LLM question (it already misses these); deleting only the word (code would be rewriting the model's sentences).
 - **Runner tests completed:** the run-duration stop, a run ending without a record when Ollama or the renderer fails, and only real runs writing exclusions, for every content failure. The stack sentence skips entries marked "(planned)".
+- **`form_automation/` is built in Python for v1** (the user), not as a separate TypeScript service — supersedes 07-20 and the bridge to it, the only reason Go was still planned (12-16). One language, one process, `runner/` calls it directly, and Playwright is already installed for the PDFs.
 
 ## Open questions
 
 - **`review_gate/`** — designed 2026-10-08, flagged = not sent since 12-23 (see `review_gate/README.md`). Both checks built (12-24, 12-25). No longer the fix for `BACKLOG.md`'s FIX NOW item (2026-10-13).
-- **Next steps proposed (12-16), in order:** the Dockerfile (Ollama on the host, `source_of_truth/`, `tracking/records/`, `runner/output/` mounted); `form_automation/` last.
+- **Next steps, in order (12-31, the user's roadmap):** the stored answers for form fields (the user), `form_automation/` for Greenhouse, the Dockerfile (Ollama on the host, `source_of_truth/`, `tracking/records/`, `runner/output/` mounted), the first real run, then Ashby and Lever forms.
 - **Form-answers call** has never run at 14B or Qwen3; first real exercise when `form_automation/` supplies questions.
 - **Fixtures** still use the old shape with `requirements` lists; move them to the normalized shape, then recalibrate — on real postings now that all three adapters exist. Since the title check (12-03), the minimum of 5 fit facts rejects some clear fits (GetYourGuide backend SE at 4).
 - **`projects-detail.json`** has no entry for Message Notification Router (user to write).

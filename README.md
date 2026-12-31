@@ -28,7 +28,7 @@ Runs on a candidate profile in `source_of_truth/` (git-ignored). The repository 
 - **Hybrid Search** (`matching/`) — deterministic fit-scoring, no LLM.
 - **Application Generator** (`tailoring/`) — takes matched postings in rank order (most facts above the matching threshold first) until the run's cap is reached; generates the resume, cover letter, and free-text answers.
 - **Application Controller** (`review_gate/`) — a code check (no invented names) and then a second LLM check the Generator's output for honesty (traceable to `source_of_truth/`) and relevance (addresses the posting); a sentence that fails is dropped from the letter; too little left, or an irrelevant application means it isn't sent and the posting gets a permanent exclusion record.
-- **Application API** (`form_automation/`, TypeScript; how Python hands it applications — likely a thin Go bridge — is designed together with it) — submits what the Controller let through. Nobody approves anything by hand (2026-12-23).
+- **Application API** (`form_automation/`, Python, not built yet; `runner/` will call it directly) — submits what the Controller let through. Nobody approves anything by hand (2026-12-23).
 
 A duplicate check against `tracking/` runs right after sourcing, before matching, so a posting already applied to — or permanently excluded, because its generation failed or its letter couldn't be sent — never burns a match/generate cycle.
 
@@ -82,9 +82,8 @@ Lint/format with `uvx ruff check .` and `uvx ruff format .` (config in `pyprojec
 
 | Service | Language | Owns |
 |---|---|---|
-| Bridge (deferred) | Go | Only if `form_automation/` needs one: hands Python's finished applications to the TypeScript form service. Thin — no pipeline sequencing or tracking writes. Not part of v1 until then. |
 | Content/logic service | Python | `sourcing/`, `matching/`, `tailoring/`, `tracking/`, `review_gate/` — internal modules calling each other directly. Hosts local LLM inference via Ollama, CPU-only — default model `qwen3:30b-a3b-instruct-2507-q4_K_M` (since 2026-12-22; `qwen2.5:14b` before), slow (~20 minutes per application, checks included, measured 2026-12-31) by accepted design. |
-| Form service | TypeScript | `form_automation/` — browser automation for JS-heavy application forms. |
+| Form filling (not built) | Python | `form_automation/` — browser automation for JS-heavy application forms with Playwright, already used for the PDFs. A module of the same service. |
 
 The LLM is constrained to organizing/formatting content and answering form fields strictly from `source_of_truth/` — never inventing facts, same honesty principle as `CLAUDE.md`.
 
