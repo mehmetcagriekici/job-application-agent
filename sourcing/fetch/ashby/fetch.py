@@ -1,11 +1,12 @@
 import httpx
 
+from sourcing.constants.constants import TIMEOUT
 from sourcing.constants.urls import ashby_jobs
 from sourcing.custom_types.posting import AshbyPosting, Skip, SkipReason
 
 
 async def fetch(board: str) -> list[AshbyPosting] | Skip:
-    async with httpx.AsyncClient() as client:
+    async with httpx.AsyncClient(timeout=TIMEOUT) as client:
         try:
             r = await client.get(ashby_jobs(board))
             r.raise_for_status()
