@@ -129,7 +129,7 @@ async def run(
             failure = failed_step(generate_result)
             if failure is not None:
                 label, error = failure
-                # only the cover letter is checked; [] for every other failure
+                # only the cover letter is checked; [] when nothing was flagged in it
                 letter = generate_result.cover_letter
                 flagged = letter.flagged if letter is not None else []
                 if not dry_run and error in CONTENT_FAILURES:

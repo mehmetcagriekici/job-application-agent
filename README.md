@@ -30,7 +30,7 @@ Runs on a candidate profile in `source_of_truth/` (git-ignored). The repository 
 - **Application Controller** (`review_gate/`) — a code check (no invented names) and then a second LLM check the Generator's output for honesty (traceable to `source_of_truth/`) and relevance (addresses the posting); a sentence that fails is dropped from the letter; too little left, or an irrelevant application means it isn't sent and the posting gets a permanent exclusion record.
 - **Application API** (`form_automation/`, TypeScript; how Python hands it applications — likely a thin Go bridge — is designed together with it) — submits what the Controller let through. Nobody approves anything by hand (2026-12-23).
 
-A duplicate check against `tracking/` runs right after sourcing, before matching, so a posting already applied to — or permanently excluded after a failure or a failed check — never burns a match/generate cycle.
+A duplicate check against `tracking/` runs right after sourcing, before matching, so a posting already applied to — or permanently excluded, because its generation failed or its letter couldn't be sent — never burns a match/generate cycle.
 
 ## Deployment model
 
@@ -53,10 +53,10 @@ v1 runs as **one Docker container** on the user's own machine, for hours at a ti
    - **Infrastructure failure** (Ollama down or timing out, Chromium crashing) → no record, and **the run stops**; the posting comes back next run. See `tailoring/write/README.md` for which error is which.
    - **Matched but not reached** → no record; re-ranked next run.
 
-   Just before submitting, `tracking/` is checked again for the same company + role — generation takes about 20 minutes, and the same role may have been applied to in the meantime (under another ATS's posting id).
+   Just before submitting, `tracking/` is checked again for the same company + role — the check at the start may be hours old by then. It would mostly catch records added by hand during the run (`tracking/README.md`).
 7. **End-of-run report**, for the user to read at their own pace: submitted, matched-but-not-submitted, skipped and errors — specifically stale postings, boards that failed to fetch (with the error), postings that couldn't be normalized, and exclusions written (with reason).
 
-**No notifications (decided 2026-12-23):** the app runs in the background and never asks the user anything. The run's log is the review: the user reads it after closing a run of several hours. A flagged application isn't sent; its exclusion record and log line say why. Details in `review_gate/README.md`.
+**No notifications (decided 2026-12-23):** the app runs in the background and never asks the user anything. The run's log is the review: the user reads it after closing a run of several hours. A sentence the checks flag is dropped from the letter and logged; an application that can't be sent gets an exclusion record and a log line saying why. Details in `review_gate/README.md`.
 
 ## Python service setup
 

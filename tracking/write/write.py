@@ -36,8 +36,9 @@ def write_applied(post: Posting) -> Record:
     return record
 
 
-# flagged: what a review_gate check found, each with its sentence; empty for every
-# other reason
+# flagged: what the review_gate checks found, each with its sentence. Not only for
+# their own reasons: if a sentence was dropped and a later check call then failed,
+# the reason is e.g. VALIDATION_ERROR. Empty when nothing was flagged.
 def write_excluded(
         post: Posting,
         reason: ExclusionReason,

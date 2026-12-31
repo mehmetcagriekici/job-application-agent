@@ -26,8 +26,9 @@ class Record(TypedDict):
     kind: Literal["applied", "excluded"]
     reason: ExclusionReason | None
     date: datetime
-    # A failed review_gate check only: what was flagged, with its sentence, to
-    # judge the flag by. Empty otherwise, and for records written before 2026-12-25.
+    # What the review_gate checks flagged, each with its sentence, to judge the
+    # flags by -- whatever the reason (see write/write.py). Empty when nothing was
+    # flagged, and for records written before 2026-12-25.
     flagged: list[FlaggedName]
 
 

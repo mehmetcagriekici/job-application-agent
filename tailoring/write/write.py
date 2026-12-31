@@ -30,10 +30,10 @@ class WriteError(Enum):
     parse_application_answers() never produces it, since there's no page to
     overflow. UNANSWERED/ANSWER_TOO_LONG are its counterparts: real answers exist
     (returned alongside the error) but at least one says "not provided" or is
-    over the question's max_length, so the application isn't sent: like a failed
-    review_gate/ check, it gets a permanent exclusion record and a log line
-    naming the field (2026-12-24; not wired yet). RENDER_FAILURE is an
-    infrastructure failure during rendering itself (Playwright/Chromium, or an
+    over the question's max_length, so the application isn't sent: like a letter
+    with too little left after the review_gate/ checks, it gets a permanent
+    exclusion record and a log line naming the field (2026-12-24; not wired yet).
+    RENDER_FAILURE is an infrastructure failure during rendering itself (Playwright/Chromium, or an
     unreadable output PDF) — not raised by write.py, which doesn't catch these;
     a caller that does catch playwright.async_api.Error / pypdf.errors.PyPdfError
     around a write_*() call constructs this value itself (see tailoring/generate.py).

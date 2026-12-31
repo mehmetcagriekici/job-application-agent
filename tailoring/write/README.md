@@ -37,6 +37,6 @@ On top of that, answers are checked against the `questions` they were generated 
 
 ## Test coverage
 
-`../../tests/test_resume_fit.py` covers how the resume fills its page; nothing else in `write/` has committed tests (Claude writes tests when the user asks). The rest of the behavior described above was checked with throwaway scripts during development — mocked LLM responses for each `WriteError` path, real Chromium rendering for overflow — not with tests in the repo.
+In `../../tests/`: `test_resume_fit.py` covers how the resume fills its page, `test_name_check.py` how the letter is assembled, and `test_llm_check.py` rendering it again without its dropped sentences and stopping at a document over one page (all with rendering faked). Claude writes tests when the user asks. The rest of the behavior described above was checked with throwaway scripts during development — mocked LLM responses for each `WriteError` path, real Chromium rendering for overflow — not with tests in the repo.
 
 See `../README.md`.
