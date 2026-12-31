@@ -10,7 +10,7 @@ Runs on a candidate profile in `source_of_truth/` (git-ignored). The repository 
 
 | Folder | Status | Purpose |
 |---|---|---|
-| [`source_of_truth/`](source_of_truth/README.md) | Built, in use | Profile store the rest of the pipeline reads from |
+| [`source_of_truth/`](source_of_truth.example/README.md) | Built, in use | Profile store the rest of the pipeline reads from. Git-ignored; the link shows the fictional example in the same format |
 | [`sourcing/`](sourcing/README.md) | Built (Greenhouse, Ashby, Lever) | Pulls job listings from ATS career pages |
 | [`matching/`](matching/README.md) | Built, in use | Fit-scoring against the profile store |
 | [`tailoring/`](tailoring/README.md) | Built, in use | Generates per-job resume/cover letter and screening-question answers |
@@ -28,7 +28,7 @@ Runs on a candidate profile in `source_of_truth/` (git-ignored). The repository 
 - **Hybrid Search** (`matching/`) — deterministic fit-scoring, no LLM.
 - **Application Generator** (`tailoring/`) — takes matched postings in rank order (most facts above the matching threshold first) until the run's cap is reached; generates the resume, cover letter, and free-text answers.
 - **Application Controller** (`review_gate/`) — a code check (no invented names) and then a second LLM check the Generator's output for honesty (traceable to `source_of_truth/`) and relevance (addresses the posting); a sentence that fails is dropped from the letter; too little left, or an irrelevant application means it isn't sent and the posting gets a permanent exclusion record.
-- **Application API** (`form_automation/`, TypeScript; how Python hands it applications — likely a thin Go bridge — is designed together with it) — submits, only when every Controller check passes. Nobody approves anything by hand (2026-12-23).
+- **Application API** (`form_automation/`, TypeScript; how Python hands it applications — likely a thin Go bridge — is designed together with it) — submits what the Controller let through. Nobody approves anything by hand (2026-12-23).
 
 A duplicate check against `tracking/` runs right after sourcing, before matching, so a posting already applied to — or permanently excluded after a failure or a failed check — never burns a match/generate cycle.
 
@@ -43,17 +43,17 @@ v1 runs as **one Docker container** on the user's own machine, for hours at a ti
 **Goal:** not every possible job, but the best-matching ones — 10–50 applications a week.
 
 1. **Start.** `python -m runner` with a run duration and an application cap. Python owns the whole loop; once `form_automation/` exists, each application that passes the checks is handed to it and its result comes back, so the runner can count submissions.
-2. **Fetch once.** Every enabled company board, fetched once — no re-fetching mid-run; at ~1 hour of generation per application, discovery isn't the bottleneck (`sourcing/`).
+2. **Fetch once.** Every enabled company board, fetched once — no re-fetching mid-run; at ~20 minutes of generation per application, discovery isn't the bottleneck (`sourcing/`).
 3. **Filter.** Drop postings older than 30 days, and postings `tracking/` already holds — applied to, or permanently excluded.
 4. **Match and rank.** `matching/` decides pass/fail; passing postings are ranked by `matching_fact_count`, ties broken by newest `posted_at` first, then by id.
-5. **Generate, top down.** `tailoring/` generates for the highest-ranked posting, `review_gate/` checks it, then it's submitted if every check passes, and not sent otherwise. Repeat until the **submitted-application cap** or the run-duration is reached.
+5. **Generate, top down.** `tailoring/` generates for the highest-ranked posting, `review_gate/` drops the letter's false sentences, and what's left is submitted if it's enough and answers the posting, and not sent otherwise. Repeat until the **submitted-application cap** or the run-duration is reached.
 6. **What happens to each posting:**
    - **Submitted** → a full application record in `tracking/` (with the generated text).
-   - **Content failure** (bad model output for this posting, a prompt or output too long, no matched project), **a failed Controller check**, or **a cover letter over one page** → not sent, a permanent exclusion record in `tracking/` with the reason, and a log line saying why. It comes back only if the user deletes its record (e.g. after a fix they expect to solve it).
+   - **Content failure** (bad model output for this posting, a prompt or output too long, no matched project), **too little left of the letter after the Controller's checks, or a letter that doesn't answer the posting**, or **a cover letter over one page** → not sent, a permanent exclusion record in `tracking/` with the reason, and a log line saying why. It comes back only if the user deletes its record (e.g. after a fix they expect to solve it).
    - **Infrastructure failure** (Ollama down or timing out, Chromium crashing) → no record, and **the run stops**; the posting comes back next run. See `tailoring/write/README.md` for which error is which.
    - **Matched but not reached** → no record; re-ranked next run.
 
-   Just before submitting, `tracking/` is checked again for the same company + role — generation takes about an hour, and the same role may have been applied to in the meantime (under another ATS's posting id).
+   Just before submitting, `tracking/` is checked again for the same company + role — generation takes about 20 minutes, and the same role may have been applied to in the meantime (under another ATS's posting id).
 7. **End-of-run report**, for the user to read at their own pace: submitted, matched-but-not-submitted, skipped and errors — specifically stale postings, boards that failed to fetch (with the error), postings that couldn't be normalized, and exclusions written (with reason).
 
 **No notifications (decided 2026-12-23):** the app runs in the background and never asks the user anything. The run's log is the review: the user reads it after closing a run of several hours. A flagged application isn't sent; its exclusion record and log line say why. Details in `review_gate/README.md`.
@@ -82,8 +82,8 @@ Lint/format with `uvx ruff check .` and `uvx ruff format .` (config in `pyprojec
 
 | Service | Language | Owns |
 |---|---|---|
-| Bridge (deferred) | Go | Only if `form_automation/` needs one: hands Python's finished applications to the TypeScript form service. Thin — no pipeline sequencing, tracking writes, or review-gate emails. Not part of v1 until then. |
-| Content/logic service | Python | `sourcing/`, `matching/`, `tailoring/`, `tracking/`, `review_gate/` — internal modules calling each other directly. Hosts local LLM inference via Ollama, CPU-only — default model `qwen3:30b-a3b-instruct-2507-q4_K_M` (since 2026-12-22; `qwen2.5:14b` before), slow (up to ~1 hour of generation per application) by accepted design. |
+| Bridge (deferred) | Go | Only if `form_automation/` needs one: hands Python's finished applications to the TypeScript form service. Thin — no pipeline sequencing or tracking writes. Not part of v1 until then. |
+| Content/logic service | Python | `sourcing/`, `matching/`, `tailoring/`, `tracking/`, `review_gate/` — internal modules calling each other directly. Hosts local LLM inference via Ollama, CPU-only — default model `qwen3:30b-a3b-instruct-2507-q4_K_M` (since 2026-12-22; `qwen2.5:14b` before), slow (~20 minutes per application, checks included, measured 2026-12-31) by accepted design. |
 | Form service | TypeScript | `form_automation/` — browser automation for JS-heavy application forms. |
 
 The LLM is constrained to organizing/formatting content and answering form fields strictly from `source_of_truth/` — never inventing facts, same honesty principle as `CLAUDE.md`.

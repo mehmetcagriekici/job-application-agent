@@ -13,7 +13,7 @@ The run loop: calls every built module in order for every ATS, ranked together (
 3. **Dedup** — `dedup(postings, read())` → kept + dedup skips.
 4. **Match** — `evaluate_posting()` per posting, kept as `(Posting, MatchResult)` pairs (the result doesn't carry its posting); only `passed` ones go on.
 5. **Rank** — most fit facts, then newest `posted_at`, then `id` ascending. Two stable sorts: id first, then (fact count, date) descending. The whole ranking is logged, one `RANKED {place} | {n} facts | {company} | {title} | {id}` line each.
-6. **Generate, top down** — `generate(result["matching_facts"], posting, profile, [], known_gaps, OUTPUT_DIR)`. `questions` is `[]` until `form_automation/` reads application forms; `generate()` then skips the form-answers call. Before each call: stop at `generate_limit` attempts (every attempt counts, whatever its outcome) or when `run_duration` seconds have passed (`time.monotonic()`), checked before the call so a ~1 h call never starts just before a limit.
+6. **Generate, top down** — `generate(result["matching_facts"], posting, profile, [], known_gaps, OUTPUT_DIR)`. `questions` is `[]` until `form_automation/` reads application forms; `generate()` then skips the form-answers call. Before each call: stop at `generate_limit` attempts (every attempt counts, whatever its outcome) or when `run_duration` seconds have passed (`time.monotonic()`), checked before the call so a ~20 min application never starts just before a limit.
 7. **Handle the outcome** of each `generate()` (below).
 8. **Log every skip** — sourcing, dedup and generation — at `INFO`, in a `finally` around the generation loop, so a run that ends on an exception still logs what it collected.
 9. **Not built yet:** submission and `write_applied` for a successful generation, the re-check before submit.
@@ -27,7 +27,7 @@ The run loop: calls every built module in order for every ATS, ranked together (
 
 ## Outcome of one generation
 
-`GenerateResult` (a dataclass — attribute access) has three slots, `resume`, `cover_letter`, `application`, filled in order; generation stops at the first failure, so later slots stay `None`. A slot is `None` (never ran) or has `.error` (`None` = worked, a `WriteError` = how it failed). `failed_step(result)` returns the first failed step as `(label, error)`, or `None`. Every failure becomes a `GenerationSkip` (`what` "skipping post {id}", `reason` the `WriteError`, `detail` "{step} failed", plus each name the name check flagged and its sentence); tailoring's groups (`../tailoring/write/write.py`) decide the rest:
+`GenerateResult` (a dataclass — attribute access) has three slots, `resume`, `cover_letter`, `application`, filled in order; generation stops at the first failure, so later slots stay `None`. A slot is `None` (never ran) or has `.error` (`None` = worked, a `WriteError` = how it failed). `failed_step(result)` returns the first failed step as `(label, error)`, or `None`. Every failure becomes a `GenerationSkip` (`what` "skipping post {id}", `reason` the `WriteError`, `detail` "{step} failed", plus what the `review_gate/` checks flagged, each with its sentence); tailoring's groups (`../tailoring/write/write.py`) decide the rest:
 
 | Error | Outcome | Real run | Dry run |
 |---|---|---|---|
@@ -37,7 +37,7 @@ The run loop: calls every built module in order for every ATS, ranked together (
 
 `write_excluded` runs only when `not dry_run and error in CONTENT_FAILURES` — those nine errors are exactly `ExclusionReason`'s names, so the lookup can't fail; without the second condition an infrastructure failure raised `KeyError` (and would have excluded a posting that only failed because Ollama was down). `GenerationSkip.reason` is tailoring's `WriteError`, not a runner Enum, and there's no outcome field — it follows from the reason.
 
-Undecided: `UNANSWERED` / `ANSWER_TOO_LONG` (form answers — can't occur while `questions` is `[]`).
+Not wired yet: `UNANSWERED` / `ANSWER_TOO_LONG` (form answers) are to be excluded like the content failures (decided 2026-12-24); they can't occur while `questions` is `[]`.
 
 ## Log line of a finished application
 

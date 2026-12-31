@@ -6,7 +6,8 @@ import httpx
 from ollama import AsyncClient, ChatResponse, ResponseError
 
 # Ollama host - defaults to localhost:11434 for local development
-# When running in Docker, set OLLAMA_HOST env var to http://ollama:11434
+# In the planned container, Ollama stays on the host: set OLLAMA_HOST to
+# http://host.docker.internal:11434 there
 OLLAMA_HOST = os.getenv("OLLAMA_HOST", "http://localhost:11434")
 
 # qwen3:30b-a3b-instruct-2507-q4_K_M (~18 GB) -- switched 2026-12-22 from
@@ -26,7 +27,7 @@ DEFAULT_MODEL = "qwen3:30b-a3b-instruct-2507-q4_K_M"
 # request on the Python side, while the Ollama server keeps generating and keeps
 # holding its only slot (Ollama serving one request at a time: observed as -np 1
 # on this machine, pinned via OLLAMA_NUM_PARALLEL=1 per ../../README.md), stalling every other call
-# queued behind it. A generous guess for the largest output (the resume JSON),
+# queued behind it. A generous guess for the largest output (the cover letter),
 # not a measured bound -- tune once real output lengths have been logged.
 NUM_PREDICT = 2048
 
@@ -77,11 +78,10 @@ class PromptTooLongError(Exception):
     server, and would fail the same way every run."""
 
 
-# One LLM call at a time across the whole Python service. Every orchestrator
-# instance's generation goes through this one process, and Ollama serves one
-# request at a time anyway -- so calls wait here, *before* the request is sent
+# One LLM call at a time across the whole Python service. Ollama
+# serves one request at a time anyway -- so calls wait here, *before* the request is sent
 # and the HTTP timeout starts. Without it, a call queued behind another
-# instance's hour-long generation could hit TIMEOUT_SECONDS while still
+# long generation could hit TIMEOUT_SECONDS while still
 # waiting, and be reported as an infrastructure failure that stops the run.
 # One semaphore per event loop: an asyncio.Semaphore belongs to the loop it
 # was first used on (the service runs one long-lived loop; scripts that call
@@ -128,7 +128,7 @@ async def llm_ollama(
     # connections belong to the event loop that opened them, so a shared client
     # failed with "Event loop is closed" on the second asyncio.run() -- and that
     # bug was reported as an OllamaError. One extra connection setup per
-    # ~15-minute call costs nothing.
+    # call costs nothing when a call takes minutes.
     try:
         async with _ollama_slot(), AsyncClient(host=OLLAMA_HOST, timeout=TIMEOUT_SECONDS) as client:
             response: ChatResponse = await client.chat(

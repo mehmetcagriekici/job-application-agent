@@ -1,6 +1,6 @@
 # Backlog
 
-Open findings from the external reviews (2026-10-07) and the live runs since (14B: 2026-10-13, 2026-10-14, and the dry runs of 2026-12-16 and 2026-12-17; Qwen3 30B-A3B: the dry run of 2026-12-22), triaged by harm; fixed findings are dropped. A gap-rule finding is fixed only together with a test in `tests/test_gaps.py`; xfail cases there point here.
+Open findings from the external reviews (2026-10-07) and the live runs since (14B: 2026-10-13, 2026-10-14, and the dry runs of 2026-12-16 and 2026-12-17; Qwen3 30B-A3B: the dry runs since 2026-12-22), triaged by harm; fixed findings are dropped. A gap-rule finding is fixed only together with a test in `tests/test_gaps.py`; xfail cases there point here.
 
 ## FIX NOW
 Can cause irreversible harm: a posting permanently excluded by mistake, a wrong or misleading application submitted, or every future run blocked.

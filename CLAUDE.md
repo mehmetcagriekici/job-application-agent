@@ -1,6 +1,6 @@
 # Job-application automation project
 
-- We are designing and building an automated AI agent to apply to jobs for the user, in this repository. `sourcing/` (Greenhouse, Ashby, Lever), `matching/`, `tailoring/` and `tracking/` have working code; the rest is design (see Status).
+- We are designing and building an automated AI agent to apply to jobs for the user, in this repository. Everything but `form_automation/` has working code; that is design only (see Status).
 - **No code.** Do not write, scaffold, or edit any code for this project unless the user explicitly asks for code to be written. Default mode is discussion/design only.
 - Act as a rubber duck: help the user think through the design out loud, ask clarifying questions, poke at assumptions and edge cases — don't jump to solutions or implementation.
 - This constraint applies to this project only, not to the user's manual cover-letter/resume workflow, which lives in a separate repository with its own conventions.
@@ -15,7 +15,7 @@
 | Topic | Owner |
 |---|---|
 | Overview, pipeline, deployment, **run lifecycle** (fetch → rank → generate, cap, exclusions, end-of-run report), setup, tech stack | `README.md` |
-| Profile store files, deterministic vs. generative answers | `source_of_truth/README.md` |
+| Profile store files, deterministic vs. generative answers | `source_of_truth/README.md` (git-ignored; public version: `source_of_truth.example/README.md`) |
 | Company list, normalized posting shape, stale filter, fetch errors | `sourcing/README.md` |
 | Hybrid search, fit facts, threshold, ranking | `matching/README.md` |
 | Generation, rendering, one-page rule, cover-letter rules | `tailoring/README.md` (+ `llm/`, `prompts/`, `write/`, `gaps/` READMEs) |
@@ -28,9 +28,9 @@
 
 ## Status
 
-- **Built, in use (code, committed):** `source_of_truth/` (data), `sourcing/` (Greenhouse, Ashby, Lever — every v1 ATS), `matching/`, `tailoring/`. Tests in `tests/` (pytest: gap rules, `fit_facts()`, name check, LLM check with made-up answers) — the user doesn't write tests; Claude writes and maintains them when asked.
+- **Built, in use (code, committed):** `source_of_truth/` (data), `sourcing/` (Greenhouse, Ashby, Lever — every v1 ATS), `matching/`, `tailoring/`. Tests in `tests/` (pytest: gap rules, stack sentence, `fit_facts()`, resume fit, name check, LLM check with made-up answers, flagged records, the runner) — the user doesn't write tests; Claude writes and maintains them when asked.
 - **Built, called by `runner/`:** `tracking/` (`read()` and dedup every run; `write_excluded` in real runs; `write_applied` waits for submission).
-- **In progress:** `runner/` — source → dedup → match → rank → generate, with `generate_limit`/`run_duration`, failure outcomes, the skip log and `python -m runner`; successes, re-check and submission not built.
+- **In progress:** `runner/` — source (every ATS) → dedup → match → rank → generate, with `generate_limit`/`run_duration`, failure outcomes, the skip and `GENERATED` logs and `python -m runner`; the re-check and submission aren't built.
 - **Built, called by `tailoring/`:** `review_gate/` — the name check and the LLM check (`generate()`), for the cover letter; form answers not checked yet.
 - **Design only (README, no code):** `form_automation/`.
 

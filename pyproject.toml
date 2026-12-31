@@ -31,7 +31,7 @@ dependencies = [
 
     # tracking — standard library only (json, os, datetime)
 
-    # review_gate — standard library only (re)
+    # review_gate — llm_check.py: pydantic (above), to read the model's answers
 ]
 
 [project.urls]
@@ -43,7 +43,7 @@ requires = ["setuptools>=68"]
 build-backend = "setuptools.build_meta"
 
 # The repository root is the single import root: every module imports as
-# matching.x / tailoring.x. Listed explicitly because the root also holds
+# matching.x, tailoring.x, ... Listed explicitly because the root also holds
 # non-package folders (source_of_truth/, tests/, .venv/, ...) that setuptools' flat-layout
 # auto-discovery would otherwise refuse to guess around.
 [tool.setuptools.packages.find]

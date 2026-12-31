@@ -87,8 +87,8 @@ def _first_match(pattern: re.Pattern, text: str) -> str | None:
 # ("3+ years of Go", "5 years building", "years' experience"), or a line that
 # also says "experience". Hyphenated forms like "3-year product experience" and
 # "18-month experience" are valid requirement phrases too. "We are 12 years
-# old" / "founded 10 years ago" don't count -- they'd otherwise be quoted to
-# the model as the posting's requirement. Nor does the length of a degree:
+# old" / "founded 10 years ago" don't count -- they'd otherwise be quoted
+# as the posting's requirement. Nor does the length of a degree:
 # "4-year degree or equivalent experience" asks for a degree (the degree rule's
 # job), and quoted as a years requirement it invited a sentence about it.
 _YEARS = (
@@ -127,9 +127,9 @@ _PROFESSIONAL_EXPERIENCE = re.compile(
 
 # Raising and quoting are separate. Any years line raises the gap (the safe
 # direction, even for "Acme celebrates 25 years of innovation"), but only a
-# line that reads like a requirement *of the candidate* is quoted to the model
-# as "the posting's requirement" -- otherwise it may write a stack-gap
-# sentence about the company's history.
+# line that reads like a requirement *of the candidate* is quoted
+# as "the posting's requirement" -- otherwise the stack sentence could be about
+# the company's history.
 _QUOTABLE = re.compile(
     r"\+|\bat least\b|\bminimum\b|\bmin\.|\brequired\b|\brequire[sd]?\b|\bexperience\b"
     r"|\byou\b|\byour\b|\bcandidates?\b|\bmust\b",

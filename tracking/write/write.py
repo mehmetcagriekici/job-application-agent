@@ -36,7 +36,8 @@ def write_applied(post: Posting) -> Record:
     return record
 
 
-# flagged: what the name check found, for UNSUPPORTED_NAME; empty otherwise
+# flagged: what a review_gate check found, each with its sentence; empty for every
+# other reason
 def write_excluded(
         post: Posting,
         reason: ExclusionReason,

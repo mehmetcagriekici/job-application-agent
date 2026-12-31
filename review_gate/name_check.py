@@ -18,7 +18,7 @@ _WORD = re.compile(r"(?<!\w)[^\W\d_]\w*(?:\.\w+)*[+#]*")
 _NOT_NAMES = {"I", "e.g", "i.e"}
 
 # Name-like words that say nothing about which technology was used, so they're
-# always allowed: a flag excludes the job for good, and honest letters use these.
+# always allowed: a flag costs the letter a sentence, and honest letters use these.
 # Only add terms this general -- never a product, language or tool.
 _GENERIC = {"API", "HTTP", "JSON", "CRUD", "CLI", "DB"}
 
@@ -34,7 +34,7 @@ _MONTHS = (
 
 
 # What a check flagged, with the sentence it was in: the log and the exclusion
-# record are the only places a flagged letter can be judged from. `name` is a name
+# record are the only places a dropped sentence can be judged from. `name` is a name
 # the model wasn't given, or for the LLM check, what's wrong with the sentence.
 class FlaggedName(TypedDict):
     name: str

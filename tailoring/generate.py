@@ -115,8 +115,7 @@ def _letter_facts(facts: list[dict], projects: list[str]) -> list[dict]:
 # "~" itself is always encoded, so the mapping is reversible: two different
 # IDs can never share a stem. (Replacing with "_" made "greenhouse:acme_co:1"
 # and "greenhouse:acme:co_1" collide -- in tracking/, which keys its files by
-# this stem, that would be a silent false "already applied".) tracking/ (not
-# yet built) should reuse this function.
+# this stem, that would be a silent false "already applied".)
 _FILENAME_SAFE = re.compile(r"[A-Za-z0-9_-]")
 
 
@@ -320,7 +319,7 @@ async def generate(
     # to propagate rather than being caught and hidden.
     result = GenerateResult()
     # profile.json: its `personal` block fills both documents' headers, its
-    # `summary` (the candidate's own words) anchors the resume summary
+    # `summary` (the candidate's own words) is the resume's, word for word
     personal = profile["personal"]
 
     # known_gaps is known-gaps.json's full list, independent of hybrid_search's
@@ -334,9 +333,9 @@ async def generate(
     gaps_to_raise = [d for d in result.gap_decisions if d.applies]
     writing_facts = _writing_facts(facts)
 
-    # Per-application filenames, keyed by job posting ID (the same convention
-    # tracking/ is designed to use for its per-application JSON files -- see
-    # ../tracking/README.md; not built yet). Without this, every call to generate()
+    # Per-application filenames, keyed by job posting ID (tracking/
+    # names its per-application JSON files the same way -- see
+    # ../tracking/README.md). Without this, every call to generate()
     # would write to the same "resume.pdf"/"cover_letter.pdf", silently
     # overwriting whatever the previous posting produced. A missing "id" is a
     # malformed job_posting -- let the KeyError propagate rather than papering
@@ -369,7 +368,7 @@ async def generate(
         for f in resume_facts
         if f["doc_id"].startswith("certification:")
     ]
-    # nothing to choose from -- fail before the ~40 min resume call that
+    # nothing to choose from -- fail before the ~10 min resume call that
     # couldn't succeed; returning here skips the cover letter too
     if not project_names:
         logger.warning("generate: no project among the facts kept for the resume")

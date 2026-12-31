@@ -88,7 +88,7 @@ CONTENT_FAILURES = frozenset(
         WriteError.OVERFLOW,
         # the same facts would match the same (no) projects on every run
         WriteError.NO_PROJECTS,
-        # a failed check: not sent, and excluded for good (decided 2026-12-23)
+        # too little left, or off topic: not sent, and excluded for good (2026-12-23)
         WriteError.UNSUPPORTED_NAME,
         WriteError.UNSUPPORTED_CLAIM,
         WriteError.IRRELEVANT,
@@ -122,8 +122,8 @@ class ParseResult:
     flagged: dict[str, WriteError] = field(default_factory=dict)
 
 
-# The placeholder the system prompt tells the model to use when the facts don't
-# cover a question (prompts/system_prompt.py). Legitimate only in application
+# The placeholder the form-answers prompt tells the model to use when the facts
+# don't cover a question (prompts/application.py). Legitimate only in application
 # form answers; in a resume or cover letter it would be printed straight into
 # the PDF, so optional fields drop it and required fields reject it.
 NOT_PROVIDED = "not provided"
@@ -577,7 +577,7 @@ async def write_cover_letter(
 
 
 # Separate from write_cover_letter(): generate() renders a letter again after the
-# LLM check has dropped sentences from it.
+# review_gate checks have dropped sentences from it.
 async def render_cover_letter(
     letter: CoverLetter, personal: dict, output_path: str, company: str | None
 ) -> WriteResult:
