@@ -6,6 +6,7 @@ import asyncio
 import logging
 from datetime import datetime, timezone
 from pathlib import Path
+from types import SimpleNamespace
 from typing import cast
 
 import pytest
@@ -13,9 +14,15 @@ import pytest
 from review_gate.name_check import FlaggedName
 from runner import __main__ as command
 from runner import runner
+from runner.custom_types.custom_types import InfrastructureError
 from sourcing.custom_types.posting import Posting
 from tailoring.generate import GenerateResult
-from tailoring.write.write import WriteError, WriteResult
+from tailoring.write.write import (
+    CONTENT_FAILURES,
+    INFRASTRUCTURE_FAILURES,
+    WriteError,
+    WriteResult,
+)
 from tracking.custom_types.custom_types import ExclusionReason, Record
 from tracking.read import read as read_module
 from tracking.write import write as write_module
@@ -166,3 +173,59 @@ def test_the_command_line(monkeypatch: pytest.MonkeyPatch, args: list[str], ats:
     monkeypatch.setattr("sys.argv", ["runner", *args])
     command.main()
     assert called["ats"] == ats and called["dry_run"] is True
+
+
+def test_no_application_starts_once_the_time_is_up(monkeypatch: pytest.MonkeyPatch) -> None:
+    # every application takes 40 s of a 60 s run: the second starts at 40 s and
+    # still finishes, the third would start at 80 s
+    clock = {"now": 0.0}
+    order: list[str] = []
+
+    async def slow_generate(facts: object, post: Posting, *_: object) -> GenerateResult:
+        order.append(str(post["id"]))
+        clock["now"] += 40
+        return GenerateResult(resume=WriteResult("r"), cover_letter=WriteResult("c"))
+
+    async def fake_source(ats: str) -> tuple[list, list]:
+        return [_post(id) for id in ("a", "b", "c")], []
+
+    passed = {"passed": True, "matching_fact_count": 5, "matching_facts": []}
+    monkeypatch.setattr(runner, "source", fake_source)
+    monkeypatch.setattr(runner, "generate", slow_generate)
+    monkeypatch.setattr(runner, "evaluate_posting", lambda post, folder: passed)
+    # only the runner's clock: asyncio needs the real one
+    monkeypatch.setattr(runner, "time", SimpleNamespace(monotonic=lambda: clock["now"]))
+    asyncio.run(runner.run(["lever"], 60, 0, 9, True))
+    assert order == ["a", "b"]
+
+
+@pytest.mark.parametrize("error", [e for e in WriteError if e in INFRASTRUCTURE_FAILURES])
+@pytest.mark.parametrize("dry_run", [True, False])
+def test_a_broken_machine_ends_the_run_without_a_record(
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+    error: WriteError,
+    dry_run: bool,
+) -> None:
+    down = GenerateResult(resume=WriteResult(None, error))
+    good = GenerateResult(resume=WriteResult("r"), cover_letter=WriteResult("c"))
+    with caplog.at_level(logging.INFO), pytest.raises(InfrastructureError) as raised:
+        _run(monkeypatch, {"a": good, "b": down, "c": good}, dry_run)
+    assert raised.value.reason is error
+    assert read_module.read() == []  # b comes back next run
+    # what was finished before is in the log, and so is the skip that ended the run
+    assert "GENERATED Acme | Engineer a" in caplog.text
+    assert f"{error.name} skipping post b: resume failed" in caplog.text
+    assert "Engineer c | c | resume" not in caplog.text
+
+
+@pytest.mark.parametrize("error", [e for e in WriteError if e in CONTENT_FAILURES])
+def test_only_a_real_run_excludes_a_failed_posting(
+    monkeypatch: pytest.MonkeyPatch, error: WriteError
+) -> None:
+    failed = {"a": GenerateResult(resume=WriteResult(None, error))}
+    assert _run(monkeypatch, failed, dry_run=True) == []
+    written = _run(monkeypatch, failed, dry_run=False)
+    assert [(r["id"], r["kind"], r["reason"]) for r in written] == [
+        ("a", "excluded", ExclusionReason[error.name])
+    ]
