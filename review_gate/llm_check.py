@@ -20,7 +20,8 @@ _MIN_RUN = 3
 _COMMON_WORDS = frozenset(
     "a an the and or of in on to for with by as at from via into is are was were be it its "
     "that this these those both i my have has had use used uses using build built building "
-    "design designed develop developed implement implemented system systems project projects".split()
+    "design designed designing develop developed developing implement implemented implementing "
+    "work working worked currently now am m ve s system systems project projects".split()
 )
 # Room for a long sentence, with a stop so the answer can't run away.
 _MAX_CLAIMS = 12
@@ -180,7 +181,8 @@ def read_honesty(response: str, sentence: str, facts: list[dict]) -> list[Flagge
     projects = [evidence[i] for i in answer.about if i in evidence]
     flagged = []
     for c in answer.claims:
-        if _is_plainly_there(c.claim, projects):
+        # "currently developing" says nothing a fact could back or not
+        if not _subject(c.claim) or _is_plainly_there(c.claim, projects):
             continue
         if c.fact == "none" or not c.quote.strip():
             why = "no fact says so"
@@ -194,6 +196,35 @@ def read_honesty(response: str, sentence: str, facts: list[dict]) -> list[Flagge
             why = f"quote isn't in the facts: {c.quote}"
         flagged.append(FlaggedName(name=f"{c.claim} ({why})", sentence=sentence))
     return flagged
+
+
+# The projects a sentence really says something about: the ones it's about whose
+# own fact has one of its quotes. For counting what's left of a letter, so it
+# doesn't take the model's word for "about". Call after read_honesty().
+def projects_backed(response: str, facts: list[dict]) -> set[str]:
+    answer = _Claims.model_validate(json.loads(response))
+    evidence = _evidence(facts)
+    about = [evidence[i] for i in answer.about if i in evidence]
+    return {
+        f["doc_id"]
+        for f in about
+        if f["doc_id"].startswith("project:")
+        and any(_is_quoted(c.quote, [f]) or _is_plainly_there(c.claim, [f]) for c in answer.claims)
+    }
+
+
+# The projects a text names, by the start of their name: "BlightSanest" for
+# "BlightSanest — Stable Insights", "RAG support-ticket" for a longer one. Up to
+# three words, so that "a RAG API" or "a pub/sub layer" doesn't name a project.
+def projects_named(text: str, facts: list[dict]) -> set[str]:
+    words = f" {' '.join(_words(text))} "
+    named = set()
+    for f in facts:
+        if f["doc_id"].startswith("project:"):
+            name = _words(f["doc_id"].removeprefix("project:").split(" — ")[0])
+            if f" {' '.join(name[:3])} " in words:
+                named.add(f["doc_id"])
+    return named
 
 
 def build_relevance_prompt(job_posting: Posting, projects: list[str], experience: str) -> str:

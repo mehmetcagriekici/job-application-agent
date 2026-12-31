@@ -8,10 +8,14 @@ from pathlib import Path
 
 import pytest
 
-from review_gate.llm_check import build_honesty_prompt, read_honesty, read_relevance
+from review_gate.llm_check import (
+    build_honesty_prompt,
+    projects_named,
+    read_honesty,
+    read_relevance,
+)
 from tailoring import generate as generate_module
-from tailoring.generate import GenerateResult
-from tailoring.write.write import WriteError, WriteResult
+from tailoring.write.write import CoverLetter, WriteError, WriteResult
 
 EXAMPLE = Path(__file__).parents[1] / "source_of_truth.example"
 PROFILE = json.loads((EXAMPLE / "profile.json").read_text())
@@ -127,24 +131,37 @@ def test_relevance() -> None:
     assert read_relevance('{"reason": "A sales job.", "relevant": false}') == "A sales job."
 
 
+TWO, THREE = "Then I packaged it with Docker.", "It has 41 test cases."
+OTHER = "I also built Recipe RAG Assistant."
+TRUE = _answer(_claim())  # about project 1
+TRUE_2 = _answer(_claim(OTHER_QUOTE, "f2", OTHER_QUOTE), about=("f2",))
+YES, NO = {"reason": "Backend work.", "relevant": True}, {"reason": "Sales.", "relevant": False}
+
+
 def _generate(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, experience: str, checks: list[object]
-) -> tuple[GenerateResult, list[str]]:
-    """generate() with a made-up model: `checks` are its answers to the checks."""
-    calls: list[str] = []
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    experience: str,
+    checks: list[object],
+    projects: int = 2,
+) -> tuple[WriteResult, list[tuple[str, str]]]:
+    """generate() with a made-up model: `checks` are its answers to the checks.
+    Returns the calls after the letter, as (step, prompt)."""
+    calls: list[tuple[str, str]] = []
     answers = iter(checks)
+    names = [p["name"] for p in PROFILE["projects"][:projects]]
 
     async def fake_llm(step: str, prompt: str, *_: object, **__: object) -> tuple:
-        calls.append(step)
         if step == "resume":
-            return json.dumps({"projects": [PROFILE["projects"][0]["name"]]}), None
+            return json.dumps({"projects": names}), None
         if step == "cover letter":
             return json.dumps({"experience": experience}), None
+        calls.append((step, prompt))
         answer = next(answers)
         return (None, answer) if isinstance(answer, WriteError) else (json.dumps(answer), None)
 
     async def fake_render(html: str, path: str, content: object, warn: bool = True) -> WriteResult:
-        Path(path).write_text("pdf")
+        Path(path).write_text(html)
         return WriteResult(path=path, content=content)  # type: ignore[arg-type]
 
     monkeypatch.setattr(generate_module, "_call_llm", fake_llm)
@@ -156,54 +173,132 @@ def _generate(
     result = asyncio.run(
         generate_module.generate(FACTS, post, PROFILE, [], KNOWN_GAPS, str(tmp_path))  # type: ignore[arg-type]
     )
-    return result, calls
+    letter = result.cover_letter
+    assert letter is not None
+    if letter.error is not None:
+        assert result.application is None  # nothing more is generated
+    return letter, calls
 
 
-def test_a_clean_letter_passes_both_checks(monkeypatch, tmp_path) -> None:
-    answers = [_answer(_claim()), {"reason": "Backend work.", "relevant": True}]
-    result, calls = _generate(monkeypatch, tmp_path, HONEST, answers)
-    assert calls == ["resume", "cover letter", "honesty check 1/1", "relevance check"]
-    assert result.cover_letter is not None and result.cover_letter.error is None
+def _text(letter: WriteResult) -> str:
+    assert isinstance(letter.content, CoverLetter)
+    return letter.content.experience
+
+
+def test_a_clean_letter_is_sent_as_written(monkeypatch, tmp_path) -> None:
+    letter = f"{HONEST} {TWO}\n\n{OTHER}"
+    sent, calls = _generate(monkeypatch, tmp_path, letter, [TRUE, TRUE, TRUE_2, YES])
+    assert [c[0] for c in calls] == ["honesty check"] * 3 + ["relevance check"]
+    assert sent.error is None and sent.flagged == []
+    assert _text(sent) == letter
     assert len(list(tmp_path.iterdir())) == 2
 
 
+def test_a_false_sentence_is_dropped_and_the_rest_sent(monkeypatch, tmp_path) -> None:
+    letter = f"{HONEST} {FALSE} {TWO}\n\n{OTHER}"
+    sent, calls = _generate(monkeypatch, tmp_path, letter, [TRUE, NO_FACT, TRUE, TRUE_2, YES])
+    assert sent.error is None
+    assert _text(sent) == f"{HONEST} {TWO}\n\n{OTHER}"
+    assert [f["sentence"] for f in sent.flagged] == [FALSE]
+    page = next(tmp_path.glob("*cover_letter.pdf")).read_text()
+    assert FALSE not in page and TWO in page
+    # neither the next sentence nor the relevance check sees the dropped one
+    assert all(FALSE not in prompt for _, prompt in calls[2:])
+
+
+def test_an_unreadable_answer_drops_only_its_sentence(monkeypatch, tmp_path) -> None:
+    letter = f"{HONEST} {FALSE} {TWO} {OTHER}"
+    checks = [TRUE, {"about": []}, TRUE, TRUE_2, YES]
+    sent, _ = _generate(monkeypatch, tmp_path, letter, checks)
+    assert sent.error is None
+    assert _text(sent) == f"{HONEST} {TWO} {OTHER}"
+
+
 @pytest.mark.parametrize(
-    ("answers", "error", "flagged"),
+    ("letter", "answers", "error"),
     [
-        (
-            [_answer(_claim()), NO_FACT],
-            WriteError.UNSUPPORTED_CLAIM,
-            [{"name": "production-like environment (no fact says so)", "sentence": FALSE}],
-        ),
-        (
-            [_answer(_claim())] * 2 + [{"reason": "A sales job.", "relevant": False}],
-            WriteError.IRRELEVANT,
-            [{"name": "not relevant", "sentence": "A sales job."}],
-        ),
-        # couldn't tell isn't "send it"
-        ([{"about": []}], WriteError.VALIDATION_ERROR, []),
+        # two sentences left, then only one project left
+        (f"{HONEST} {FALSE} {OTHER}", [TRUE, NO_FACT], WriteError.UNSUPPORTED_CLAIM),
+        (f"{HONEST} {TWO} {THREE} {FALSE}", [TRUE] * 3 + [NO_FACT], WriteError.UNSUPPORTED_CLAIM),
+        (f"{HONEST} {TWO} {OTHER}", [TRUE, TRUE, TRUE_2, NO], WriteError.IRRELEVANT),
         # Ollama down: an infrastructure failure, so the posting comes back
-        ([WriteError.LLM_FAILURE], WriteError.LLM_FAILURE, []),
+        (f"{HONEST} {TWO} {OTHER}", [TRUE, WriteError.LLM_FAILURE], WriteError.LLM_FAILURE),
     ],
 )
-def test_a_failed_check_is_not_sent(monkeypatch, tmp_path, answers, error, flagged) -> None:
-    result, calls = _generate(monkeypatch, tmp_path, f"{HONEST} {FALSE}", answers)
-    assert result.cover_letter is not None
-    assert result.cover_letter.error is error
-    assert result.cover_letter.flagged == flagged
-    # honesty first, and nothing more once a check has failed
-    assert len(calls) == 2 + len(answers)
-    assert result.application is None
+def test_what_is_left_must_be_worth_sending(monkeypatch, tmp_path, letter, answers, error) -> None:
+    # every made-up answer is used: the check stops as soon as it can't succeed
+    sent, calls = _generate(monkeypatch, tmp_path, letter, answers)
+    assert sent.error is error
+    assert len(calls) == len(answers)
     assert list(tmp_path.iterdir()) == []  # both PDFs deleted
 
 
-def test_it_stops_at_the_first_false_sentence(monkeypatch, tmp_path) -> None:
-    _, calls = _generate(monkeypatch, tmp_path, f"{FALSE} {HONEST}", [NO_FACT])
-    assert calls == ["resume", "cover letter", "honesty check 1/2"]
+def test_one_project_is_enough_if_the_resume_shows_one(monkeypatch, tmp_path) -> None:
+    letter = f"{HONEST} {TWO} {THREE}"
+    sent, _ = _generate(monkeypatch, tmp_path, letter, [TRUE, TRUE, TRUE, YES], projects=1)
+    assert sent.error is None
 
 
-def test_a_name_flag_skips_the_llm_check(monkeypatch, tmp_path) -> None:
-    result, calls = _generate(monkeypatch, tmp_path, "I built it with Rust.", [])
-    assert result.cover_letter is not None
-    assert result.cover_letter.error is WriteError.UNSUPPORTED_NAME
-    assert calls == ["resume", "cover letter"]
+RUST = "I'm moving it to Rust and NATS."  # what a real letter invented (2026-12-16)
+
+
+def test_an_invented_name_drops_its_sentence_without_a_call(monkeypatch, tmp_path) -> None:
+    letter = f"{HONEST} {RUST} {TWO} {OTHER}"
+    sent, calls = _generate(monkeypatch, tmp_path, letter, [TRUE, TRUE, TRUE_2, YES])
+    assert sent.error is None
+    assert _text(sent) == f"{HONEST} {TWO} {OTHER}"
+    names = [f["name"] for f in sent.flagged]
+    assert names == ["Rust (not in the facts)", "NATS (not in the facts)"]
+    assert len(calls) == 4 and all("Rust" not in prompt for _, prompt in calls)
+    assert "Rust" not in next(tmp_path.glob("*cover_letter.pdf")).read_text()
+
+
+def test_the_company_and_the_candidates_location_are_no_invention(monkeypatch, tmp_path) -> None:
+    letter = f"{HONEST} I built it from Izmir, much like what Acme does. {OTHER}"
+    sent, _ = _generate(monkeypatch, tmp_path, letter, [TRUE, TRUE, TRUE_2, YES])
+    assert sent.error is None and sent.flagged == []
+
+
+def test_the_error_names_the_check_that_left_too_little(monkeypatch, tmp_path) -> None:
+    sent, calls = _generate(monkeypatch, tmp_path, f"{RUST} {HONEST} {OTHER}", [])
+    assert sent.error is WriteError.UNSUPPORTED_NAME and calls == []
+    sent, _ = _generate(monkeypatch, tmp_path, f"{RUST} {FALSE} {HONEST} {OTHER}", [NO_FACT])
+    assert sent.error is WriteError.UNSUPPORTED_CLAIM
+
+
+def test_a_sentence_whose_project_lost_its_introduction_is_dropped(monkeypatch, tmp_path) -> None:
+    # the real case (2026-12-31): the introduction of the second project was
+    # dropped, and "The system" then meant the first
+    letter = f"{HONEST} {TWO} {THREE}\n\n{OTHER} {FALSE} The system answers cooking questions."
+    checks: list[object] = [TRUE, TRUE, TRUE, NO_FACT, NO_FACT, TRUE_2]
+    sent, _ = _generate(monkeypatch, tmp_path, letter, checks)
+    assert sent.error is WriteError.UNSUPPORTED_CLAIM  # one project left
+    assert sent.flagged[-1]["name"] == "its project isn't the last one named"
+    # with its introduction, the same sentence stays
+    checks = [TRUE, TRUE, TRUE, TRUE_2, NO_FACT, TRUE_2, YES]
+    sent, _ = _generate(monkeypatch, tmp_path, letter, checks)
+    assert sent.error is None and _text(sent).endswith("The system answers cooking questions.")
+
+
+def test_going_back_to_a_project_needs_its_name_again(monkeypatch, tmp_path) -> None:
+    letter = f"{HONEST} {TWO} {OTHER} It also runs in Docker. Parcel Tracker API has 41 test cases."
+    sent, _ = _generate(monkeypatch, tmp_path, letter, [TRUE, TRUE, TRUE_2, TRUE, TRUE, YES])
+    assert sent.error is None
+    assert _text(sent) == f"{HONEST} {TWO} {OTHER} Parcel Tracker API has 41 test cases."
+
+
+def test_a_claim_without_content_is_not_checked() -> None:
+    assert _flags(_answer(_claim("Jan 2026", claim="I am currently developing it"))) == []
+    assert len(_flags(_answer(_claim("Jan 2026", claim="currently developing at scale")))) == 1
+
+
+def test_a_project_is_named_by_the_start_of_its_name() -> None:
+    names = ("BlightSanest — Stable Insights", "Pub/sub analysis CLI", "RAG ticket triage agent")
+    facts = [{"doc_id": f"project:{n}", "content": "{}"} for n in names]
+    assert projects_named("In BlightSanest, a Go pub/sub layer and a RAG service", facts) == {
+        "project:BlightSanest — Stable Insights"
+    }
+    assert projects_named("the RAG ticket triage agent and a pub/sub analysis CLI", facts) == {
+        "project:Pub/sub analysis CLI",
+        "project:RAG ticket triage agent",
+    }

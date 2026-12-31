@@ -16,10 +16,12 @@ from review_gate.llm_check import (
     build_honesty_prompt,
     build_relevance_prompt,
     honesty_schema,
+    projects_backed,
+    projects_named,
     read_honesty,
     read_relevance,
 )
-from review_gate.name_check import FlaggedName, split_sentences
+from review_gate.name_check import FlaggedName, check_cover_letter, split_sentences
 from sourcing.custom_types.posting import Posting
 from tailoring.gaps.gaps import GapDecision, decide_gaps
 from tailoring.gaps.stack_sentence import stack_sentence
@@ -43,6 +45,7 @@ from tailoring.write.write import (
     WriteResult,
     application_answers_schema,
     parse_application_answers,
+    render_cover_letter,
     resume_choice_schema,
     write_cover_letter,
     write_resume,
@@ -71,13 +74,7 @@ class GenerateResult:
 # real, so generation continues -- the application just isn't sent. (For
 # what each failure means for the posting afterwards -- excluded or retried
 # next run -- see write.py's CONTENT_FAILURES / INFRASTRUCTURE_FAILURES.)
-# UNSUPPORTED_NAME is dead the same way: the letter named something the model
-# wasn't given, so it was never rendered.
-_BROKEN_RESPONSE = (
-    WriteError.INVALID_JSON,
-    WriteError.VALIDATION_ERROR,
-    WriteError.UNSUPPORTED_NAME,
-)
+_BROKEN_RESPONSE = (WriteError.INVALID_JSON, WriteError.VALIDATION_ERROR)
 
 
 # Facts kept out of the resume and cover letter prompts: exactly the ones
@@ -190,51 +187,120 @@ def _discard_rendered(result: GenerateResult) -> GenerateResult:
     return result
 
 
-# The LLM check on the letter's model-written text (review_gate/llm_check.py):
-# None if it passed, else why it failed and what was flagged. Honesty first, one
-# call per sentence, stopping at the first false one: the letter won't be sent,
-# and each call takes minutes. Then relevance. Temperature 0, since a check should
-# give the same answer twice. An answer that can't be read fails the check:
-# "couldn't tell" must not mean "send it".
+# What must be left of a letter after the checks have dropped its false
+# sentences (decided 2026-12-25); less isn't worth sending. Two projects, or one
+# if the resume shows only one.
+_MIN_SENTENCES = 3
+_MIN_PROJECTS = 2
+
+
+# What the checks made of a letter: the text that may be sent, what was
+# flagged on the way, and an error if it can't be sent at all.
+@dataclass
+class _Review:
+    experience: str
+    flagged: list[FlaggedName]
+    error: WriteError | None = None
+
+
+# The review_gate checks on the letter's model-written text, sentence by sentence:
+# first the name check, in code, then one LLM call for false claims. A sentence
+# that fails either is dropped and the rest is kept, so one bad sentence doesn't
+# cost the job. Then relevance, on what's left. Temperature 0, since a check
+# should give the same answer twice.
 async def _review_letter(
-    experience: str, projects: list[str], facts: list[dict], job_posting: Posting
-) -> tuple[WriteError, list[FlaggedName]] | None:
-    sentences = split_sentences(experience)
-    for i, sentence in enumerate(sentences):
-        response, error = await _call_llm(
-            f"honesty check {i + 1}/{len(sentences)}",
-            build_honesty_prompt(sentence, " ".join(sentences[:i]), facts),
-            honesty_schema(facts),
-            HONESTY_SYSTEM_PROMPT,
-            temperature=0,
-        )
-        if error or response is None:
-            return error or WriteError.LLM_FAILURE, []
-        try:
-            flagged = read_honesty(response, sentence, facts)
-        except ValueError as e:
-            logger.warning("generate: honesty check answer unreadable: %s", e)
-            return WriteError.VALIDATION_ERROR, []
-        if flagged:
-            return WriteError.UNSUPPORTED_CLAIM, flagged
+    experience: str,
+    projects: list[str],
+    facts: list[dict],
+    job_posting: Posting,
+    location: str | None,
+) -> _Review:
+    paragraphs = [split_sentences(p) for p in re.split(r"\n\s*\n", experience)]
+    unchecked = sum(len(p) for p in paragraphs)
+    kept: list[list[str]] = []
+    covered: set[str] = set()
+    # the project "it" or "the system" means to a reader: the last one named
+    last_named: set[str] = set()
+    flagged: list[FlaggedName] = []
+    # which check to name if too little is left
+    too_little = WriteError.UNSUPPORTED_NAME
+
+    def text() -> str:
+        return "\n\n".join(" ".join(p) for p in kept if p)
+
+    for paragraph in paragraphs:
+        kept.append([])
+        for sentence in paragraph:
+            # Too little can be left whatever the rest says: stop, each call
+            # takes the better part of a minute.
+            if sum(len(p) for p in kept) + unchecked < _MIN_SENTENCES:
+                return _Review(text(), flagged, too_little)
+            unchecked -= 1
+            invented = check_cover_letter(sentence, facts, job_posting.get("company"), location)
+            if invented:
+                flagged += [
+                    FlaggedName(name=f"{f['name']} (not in the facts)", sentence=sentence)
+                    for f in invented
+                ]
+                continue
+            # checked against the kept text, not the whole draft
+            response, error = await _call_llm(
+                "honesty check",
+                build_honesty_prompt(sentence, text(), facts),
+                honesty_schema(facts),
+                HONESTY_SYSTEM_PROMPT,
+                temperature=0,
+            )
+            if error or response is None:
+                return _Review(text(), flagged, error or WriteError.LLM_FAILURE)
+            try:
+                wrong = read_honesty(response, sentence, facts)
+            except ValueError as e:
+                # couldn't tell, so it's dropped like a false one
+                logger.warning("generate: honesty check answer unreadable: %s", e)
+                wrong = [FlaggedName(name="check answer unreadable", sentence=sentence)]
+            if wrong:
+                flagged += wrong
+                too_little = WriteError.UNSUPPORTED_CLAIM
+                continue
+            # True of its own project, but would a reader know which one? If the
+            # sentence that introduced it was dropped, "The system uses Go" says it
+            # of the project before (2026-12-31: a hackathon agent got another
+            # project's whole architecture that way).
+            backed = projects_backed(response, facts)
+            means = projects_named(sentence, facts) or last_named
+            if backed and not backed & means:
+                flagged.append(
+                    FlaggedName(name="its project isn't the last one named", sentence=sentence)
+                )
+                too_little = WriteError.UNSUPPORTED_CLAIM
+                continue
+            last_named = means
+            kept[-1].append(sentence)
+            covered |= backed
+
+    enough = sum(len(p) for p in kept) >= _MIN_SENTENCES
+    if not enough or len(covered) < min(_MIN_PROJECTS, len(projects)):
+        return _Review(text(), flagged, too_little if flagged else WriteError.UNSUPPORTED_CLAIM)
 
     response, error = await _call_llm(
         "relevance check",
-        build_relevance_prompt(job_posting, projects, experience),
+        build_relevance_prompt(job_posting, projects, text()),
         RELEVANCE_JSON_SCHEMA,
         RELEVANCE_SYSTEM_PROMPT,
         temperature=0,
     )
     if error or response is None:
-        return error or WriteError.LLM_FAILURE, []
+        return _Review(text(), flagged, error or WriteError.LLM_FAILURE)
     try:
         reason = read_relevance(response)
     except ValueError as e:
         logger.warning("generate: relevance check answer unreadable: %s", e)
-        return WriteError.VALIDATION_ERROR, []
+        return _Review(text(), flagged, WriteError.VALIDATION_ERROR)
     if reason is not None:
-        return WriteError.IRRELEVANT, [FlaggedName(name="not relevant", sentence=reason)]
-    return None
+        flagged.append(FlaggedName(name="not relevant", sentence=reason))
+        return _Review(text(), flagged, WriteError.IRRELEVANT)
+    return _Review(text(), flagged)
 
 
 async def generate(
@@ -337,8 +403,8 @@ async def generate(
     resume = result.resume.content
     shown = [p.name for p in resume.projects] if isinstance(resume, Resume) else []
 
-    # generate cover letter -- the facts that fit are kept, so the name check in
-    # write_cover_letter() compares the draft with exactly what the model saw
+    # generate cover letter -- the facts that fit are kept, so the checks compare
+    # the letter with exactly what the model saw
     letter_facts = fit_facts(
         lambda fs: build_cover_letter_prompt(fs, job_posting),
         _letter_facts(writing_facts, shown),
@@ -367,7 +433,6 @@ async def generate(
             personal,
             output_path=cover_letter_path,
             gap_texts=gap_texts,
-            facts=letter_facts,
             role=job_posting.get("title"),
             company=job_posting.get("company"),
         )
@@ -383,11 +448,26 @@ async def generate(
     # sent anyway
     letter = result.cover_letter.content
     if result.cover_letter.error is None and isinstance(letter, CoverLetter):
-        failed = await _review_letter(letter.experience, shown, letter_facts, job_posting)
-        if failed is not None:
-            result.cover_letter.error, result.cover_letter.flagged = failed
-            for f in result.cover_letter.flagged:
-                logger.warning("generate: LLM check: %r: %s", f["name"], f["sentence"])
+        review = await _review_letter(
+            letter.experience, shown, letter_facts, job_posting, personal.get("location")
+        )
+        for f in review.flagged:
+            logger.warning("generate: dropped from the letter: %r: %s", f["name"], f["sentence"])
+        if review.error is None and review.flagged:
+            # sentences were dropped: render what's left over the first version
+            try:
+                result.cover_letter = await render_cover_letter(
+                    letter.model_copy(update={"experience": review.experience}),
+                    personal,
+                    cover_letter_path,
+                    job_posting.get("company"),
+                )
+            except (PlaywrightError, PyPdfError):
+                logger.exception("generate: rendering the checked cover letter failed")
+                review.error = WriteError.RENDER_FAILURE
+        result.cover_letter.flagged = review.flagged
+        if review.error is not None:
+            result.cover_letter.error = review.error
             return _discard_rendered(result)
 
     # generate form answers -- skipped when the form has no free-text

@@ -11,7 +11,8 @@ _SENTENCE_END = re.compile(r"(?<=[.!?])(?<!e\.g\.)(?<!i\.e\.)\s+|\n\s*\n")
 # A letter, then letters/digits; dots only with something after them ("Node.js",
 # but "Rust" from "Rust."); a trailing + or # ("C++", "C#"). Slashes, hyphens and
 # apostrophes separate words: "CI/CD" is CI and CD, "Go-based" is Go and based.
-_WORD = re.compile(r"[^\W\d_]\w*(?:\.\w+)*[+#]*")
+# Not right after a digit: the MB in "800MB" is a unit.
+_WORD = re.compile(r"(?<!\w)[^\W\d_]\w*(?:\.\w+)*[+#]*")
 
 # shaped like names, but never one
 _NOT_NAMES = {"I", "e.g", "i.e"}
@@ -23,7 +24,7 @@ _GENERIC = {"API", "HTTP", "JSON", "CRUD", "CLI", "DB"}
 
 # Other spellings of a real name (lowercase -> as the profile spells it). One
 # counts only if the real name is known: "Golang" needs "Go" in the facts.
-ALIASES = {"golang": "Go", "postgres": "PostgreSQL"}
+ALIASES = {"golang": "Go", "postgres": "PostgreSQL", "pytorch": "torch"}
 
 # The profile writes dates as "Mar 2026"; a letter may write "March 2026".
 _MONTHS = (

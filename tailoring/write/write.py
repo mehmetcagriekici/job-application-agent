@@ -13,7 +13,7 @@ from playwright.async_api import Playwright, async_playwright
 from pydantic import AfterValidator, BaseModel, BeforeValidator, TypeAdapter, ValidationError
 from pypdf import PdfReader
 
-from review_gate.name_check import FlaggedName, check_cover_letter
+from review_gate.name_check import FlaggedName
 
 logger = logging.getLogger(__name__)
 
@@ -58,13 +58,11 @@ class WriteError(Enum):
     # model never runs. A content failure: the posting is excluded, and the
     # exclusion records show postings no current project matches
     NO_PROJECTS = "no_projects"
-    # the cover letter draft names something that wasn't in the model's facts
-    # (review_gate/name_check.py, 2026-12-24) -- write_cover_letter() returns it
-    # before rendering, and logs the names
+    # The review_gate checks, set by generate() after the letter is written. A
+    # sentence that fails is dropped and the rest is sent (2026-12-31); these mean
+    # too little was left, because of invented names only (name_check.py) or of
+    # false claims too (llm_check.py), or that the letter doesn't answer the posting.
     UNSUPPORTED_NAME = "unsupported_name"
-    # the LLM check (review_gate/llm_check.py, 2026-12-25): a sentence the facts
-    # don't back, or an application that doesn't answer the posting -- generate()
-    # sets these after the letter is written
     UNSUPPORTED_CLAIM = "unsupported_claim"
     IRRELEVANT = "irrelevant"
 
@@ -109,8 +107,9 @@ class WriteResult:
     path: str | None
     error: WriteError | None = None
     content: "Resume | CoverLetter | None" = None
-    # a failed review_gate check only: what was flagged, with its sentence -- the
-    # letter itself isn't kept, so this is all there is to judge the flag by
+    # what a review_gate check flagged, with its sentence. With an error, it's all
+    # there is to judge the flag by (the letter isn't kept); without one, the
+    # sentences dropped from a letter that is sent
     flagged: list[FlaggedName] = field(default_factory=list)
 
 
@@ -439,13 +438,16 @@ async def write_resume(
         if max_bullets is None or any(len(p.bullets) > max_bullets for p in projects[:count])
     ]
     template = _env.get_template("resume.html")
-    for i, (count, max_bullets) in enumerate(tries):
+
+    # bullets[i]: how many of the i-th project's bullets to show; projects past
+    # the end of the list are left out
+    async def render(bullets: list[int], warn: bool = False) -> WriteResult:
         resume = Resume(
             summary=profile["summary"],
             skills=profile["skills"],
             projects=[
-                p.model_copy(update={"bullets": p.bullets[:max_bullets]})
-                for p in projects[:count]
+                p.model_copy(update={"bullets": p.bullets[:n]})
+                for p, n in zip(projects, bullets, strict=False)
             ],
             certifications=certifications,
         )
@@ -459,18 +461,41 @@ async def write_resume(
             margin_mm=MARGIN_MM,
             base_font_pt=BASE_FONT_PT,
         )
+        return await _render_to_pdf(html_content, output_path, resume, warn=warn)
+
+    # tries always has at least one entry, so both are set in the loop
+    shown: list[int] = []
+    result = WriteResult(path=None, error=WriteError.OVERFLOW)
+    for i, (count, max_bullets) in enumerate(tries):
         last = i == len(tries) - 1
-        result = await _render_to_pdf(html_content, output_path, resume, warn=last)
+        shown = [len(p.bullets[:max_bullets]) for p in projects[:count]]
+        result = await render(shown, warn=last)
         if result.error is not WriteError.OVERFLOW or last:
-            if i > 0:
-                logger.info(
-                    "write_resume: shrunk to fit one page -- %d of %d projects, bullets %s",
-                    count,
-                    len(projects),
-                    "all" if max_bullets is None else f"first {max_bullets}",
-                )
-            return result
-    raise AssertionError("unreachable: tries always holds at least one entry")
+            break
+
+    # Room left (2026-12-31): the cut is the same for every project, so the page
+    # can end well short of full. Give each project one more bullet if it fits,
+    # the most relevant first.
+    if result.error is None:
+        for i, n in enumerate(shown):
+            if n == len(projects[i].bullets):
+                continue
+            more = [*shown[:i], n + 1, *shown[i + 1 :]]
+            tried = await render(more)
+            if tried.error is None:
+                shown, result = more, tried
+            else:
+                # the try is on disk now: put the version that fits back
+                result = await render(shown)
+
+    if shown != [len(p.bullets) for p in projects]:
+        logger.info(
+            "write_resume: shrunk to fit one page -- %d of %d projects, bullets %s",
+            len(shown),
+            len(projects),
+            shown,
+        )
+    return result
 
 
 def parse_application_answers(llm_response: str, questions: list[dict]) -> ParseResult:
@@ -526,7 +551,6 @@ async def write_cover_letter(
     personal: dict,
     output_path: str,
     gap_texts: list[str],
-    facts: list[dict],
     role: str | None = None,
     company: str | None = None,
 ) -> WriteResult:
@@ -534,8 +558,6 @@ async def write_cover_letter(
     see prompts/cover_letter.py).
     personal: profile.json's "personal" block (name/email/phone/location/github/linkedin).
     gap_texts: the gaps paragraph's sentences, in order, all written by code.
-    facts: the facts that were in the prompt -- with the company's name and the
-    candidate's location, the only places the draft's names may come from.
     role, company: the posting's title and company, for the opening sentence."""
     try:
         draft = CoverLetterDraft.model_validate(json.loads(llm_response))
@@ -546,22 +568,20 @@ async def write_cover_letter(
         logger.warning("write_cover_letter: schema validation failed: %s", e)
         return WriteResult(path=None, error=WriteError.VALIDATION_ERROR)
 
-    # Before code adds the role and company: this sees only what the model wrote.
-    flagged = check_cover_letter(draft.experience, facts, company, personal.get("location"))
-    if flagged:
-        for f in flagged:
-            logger.warning(
-                "write_cover_letter: %r isn't in the model's facts: %s", f["name"], f["sentence"]
-            )
-        return WriteResult(path=None, error=WriteError.UNSUPPORTED_NAME, flagged=flagged)
-
     letter = CoverLetter(
         opening=opening_sentence(role, company),
         experience=draft.experience,
         gaps=" ".join(gap_texts) or None,
         closing=CLOSING,
     )
+    return await render_cover_letter(letter, personal, output_path, company)
 
+
+# Separate from write_cover_letter(): generate() renders a letter again after the
+# LLM check has dropped sentences from it.
+async def render_cover_letter(
+    letter: CoverLetter, personal: dict, output_path: str, company: str | None
+) -> WriteResult:
     template = _env.get_template("cover_letter.html")
     html_content = template.render(
         letter=letter,

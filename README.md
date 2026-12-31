@@ -27,7 +27,7 @@ Runs on a candidate profile in `source_of_truth/` (git-ignored). The repository 
 
 - **Hybrid Search** (`matching/`) — deterministic fit-scoring, no LLM.
 - **Application Generator** (`tailoring/`) — takes matched postings in rank order (most facts above the matching threshold first) until the run's cap is reached; generates the resume, cover letter, and free-text answers.
-- **Application Controller** (`review_gate/`) — a code check (no invented names) and then a second LLM check the Generator's output for honesty (traceable to `source_of_truth/`) and relevance (addresses the posting); any failure on either means the application isn't sent and the posting gets a permanent exclusion record.
+- **Application Controller** (`review_gate/`) — a code check (no invented names) and then a second LLM check the Generator's output for honesty (traceable to `source_of_truth/`) and relevance (addresses the posting); a sentence that fails is dropped from the letter; too little left, or an irrelevant application means it isn't sent and the posting gets a permanent exclusion record.
 - **Application API** (`form_automation/`, TypeScript; how Python hands it applications — likely a thin Go bridge — is designed together with it) — submits, only when every Controller check passes. Nobody approves anything by hand (2026-12-23).
 
 A duplicate check against `tracking/` runs right after sourcing, before matching, so a posting already applied to — or permanently excluded after a failure or a failed check — never burns a match/generate cycle.

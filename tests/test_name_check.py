@@ -1,6 +1,6 @@
-"""review_gate's name check: a cover letter naming something the model wasn't
-given is never rendered or sent. Rust and NATS are what a real run invented
-(2026-12-16)."""
+"""review_gate's name check: a sentence naming something the model wasn't given is
+dropped from the cover letter (what generate() does with it: test_llm_check.py).
+Rust and NATS are what a real run invented (2026-12-16)."""
 
 import asyncio
 import json
@@ -12,7 +12,7 @@ from matching.document_builder.document_builder import build_source_of_truth_doc
 from matching.matcher.matcher import is_fit_fact
 from review_gate.name_check import check_cover_letter, find_names, is_known
 from tailoring.write import write
-from tailoring.write.write import CONTENT_FAILURES, WriteError, WriteResult
+from tailoring.write.write import CONTENT_FAILURES, WriteResult
 from tracking.custom_types.custom_types import ExclusionReason
 
 EXAMPLE = Path(__file__).parents[1] / "source_of_truth.example" / "profile.json"
@@ -32,6 +32,7 @@ INVENTED = "I built Parcel Tracker API in Go, and I'm moving it to Rust and NATS
         ("It uses Node.js. The API runs on AWS.", ["Node.js", "API", "AWS"]),
         ("gRPC connects them, with C++ and Go-based parts.", ["gRPC", "C++", "Go"]),
         ("Many tools, e.g. Rust.", ["Rust"]),
+        ("It went from 800MB+ to ~68MB, and 8.47GB to 1.95GB.", []),
         ("Built with care, and I've tested it.", []),
         # accepted miss: a sentence's first word is capitalized anyway
         ("Rust is my main language.", []),
@@ -94,6 +95,7 @@ def example_facts() -> list[dict]:
         "It returns JSON, does CRUD, and has a CLI over a DB.",
         "I wrote it in Golang and store it in Postgres.",
         "I finished it in March 2026.",
+        "The image shrank from 8.47GB to 1.95GB.",
         "I'm building it from Izmir.",
     ],
 )
@@ -135,42 +137,25 @@ def test_false_stack_claims(example_facts: list[dict], claim: str, names: list[s
     assert _names(claim, example_facts) == names
 
 
-def _write_letter(monkeypatch: pytest.MonkeyPatch, draft: dict) -> tuple[WriteResult, int]:
-    rendered = []
-
+def test_a_stack_gap_from_the_model_never_reaches_the_letter(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     async def fake_render(html: str, path: str, content: write.CoverLetter) -> WriteResult:
-        rendered.append(path)
         return WriteResult(path=path, content=content)
 
     monkeypatch.setattr(write, "_render_to_pdf", fake_render)
-    # company and role aren't in the facts: code adds them, so they never flag
+    denial = "None of my projects has used TypeScript."
     result = asyncio.run(
         write.write_cover_letter(
-            json.dumps(draft),
+            json.dumps({"experience": HONEST, "stack_gap": denial}),
             personal=PERSONAL,
             output_path="letter.pdf",
             gap_texts=["No professional experience yet.", "I've used Go in Parcel Tracker API."],
-            facts=FACTS,
             role="Platform Engineer",
             company="Acme",
         )
     )
-    return result, len(rendered)
-
-
-def test_flagged_letter_is_never_rendered(monkeypatch: pytest.MonkeyPatch) -> None:
-    result, renders = _write_letter(monkeypatch, {"experience": INVENTED})
-    assert result.error is WriteError.UNSUPPORTED_NAME
-    assert [f["name"] for f in result.flagged] == ["Rust", "NATS"]
-    assert renders == 0
-
-
-def test_a_stack_gap_from_the_model_never_reaches_the_letter(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    denial = "None of my projects has used TypeScript."
-    result, renders = _write_letter(monkeypatch, {"experience": HONEST, "stack_gap": denial})
-    assert result.error is None and renders == 1
+    assert result.error is None
     assert isinstance(result.content, write.CoverLetter)
     assert denial not in str(result.content)
     assert result.content.gaps == (
