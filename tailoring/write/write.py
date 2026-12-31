@@ -73,10 +73,8 @@ class WriteError(Enum):
 # in tracking/. Infrastructure failures are about the machine (Ollama down or
 # timing out, Chromium crashing): the posting itself is fine and comes back
 # next run, and a runner should stop the run rather than keep failing through
-# its best-ranked postings. OVERFLOW/UNANSWERED/ANSWER_TOO_LONG are neither --
-# real content. An overflowing application isn't sent (2026-12-23; its exclusion
-# record comes with review_gate/'s checks), and neither is an application with
-# UNANSWERED/ANSWER_TOO_LONG answers (excluded the same way, 2026-12-24).
+# its best-ranked postings. UNANSWERED/ANSWER_TOO_LONG belong with the content
+# failures (2026-12-24) but aren't in the list yet: nothing asks form questions.
 CONTENT_FAILURES = frozenset(
     {
         WriteError.INVALID_JSON,
@@ -86,6 +84,8 @@ CONTENT_FAILURES = frozenset(
         # as an infrastructure failure it would stop every future run from the
         # top of the ranking
         WriteError.OUTPUT_TOO_LONG,
+        # over one page: not sent (decided 2026-12-23, wired 2026-12-31)
+        WriteError.OVERFLOW,
         # the same facts would match the same (no) projects on every run
         WriteError.NO_PROJECTS,
         # a failed check: not sent, and excluded for good (decided 2026-12-23)
@@ -359,8 +359,7 @@ async def _render_to_pdf(
         # overflowing application is never sent (2026-12-23), and the model is
         # never auto-retried. (write_resume() re-renders with fewer of the
         # profile's own bullets/projects first, warn=False, and only its last
-        # try counts.) Its exclusion record comes with review_gate/'s checks;
-        # today the runner only logs it as a skip. The path is still returned.
+        # try counts.) The path is still returned; generate() deletes the file.
         if warn:
             logger.warning(
                 "write: %s rendered to %d pages, expected exactly 1", output_path, page_count

@@ -16,7 +16,7 @@ The run loop: calls every built module in order for one ATS (one run covering ev
 6. **Generate, top down** — `generate(result["matching_facts"], posting, profile, [], known_gaps, OUTPUT_DIR)`. `questions` is `[]` until `form_automation/` reads application forms; `generate()` then skips the form-answers call. Before each call: stop at `generate_limit` attempts (every attempt counts, whatever its outcome) or when `run_duration` seconds have passed (`time.monotonic()`), checked before the call so a ~1 h call never starts just before a limit.
 7. **Handle the outcome** of each `generate()` (below).
 8. **Log every skip** — sourcing, dedup and generation — at `INFO`, in a `finally` around the generation loop, so a run that ends on an exception still logs what it collected.
-9. **Not built yet:** anything for a successful generation (no log line, review gate, submission, `write_applied`), the re-check before submit.
+9. **Not built yet:** submission and `write_applied` for a successful generation, the re-check before submit.
 
 ## Parameters
 
@@ -33,12 +33,15 @@ The run loop: calls every built module in order for one ATS (one run covering ev
 |---|---|---|---|
 | in `INFRASTRUCTURE_FAILURES` | end the run: raise `InfrastructureError` (message + `.reason`) | no record | no record |
 | in `CONTENT_FAILURES` | exclude, next posting | `write_excluded(post, ExclusionReason[error.name], flagged)` + skip | skip only |
-| `WriteError.OVERFLOW` | not sent, next posting (an exclusion record once the checks are built — decided 2026-12-23; today only a skip) | skip | skip |
-| none | success | later: review gate, submit, `write_applied` | — |
+| none | `GENERATED` log line; later: submit, `write_applied` | no record yet | no record |
 
-`write_excluded` runs only when `not dry_run and error in CONTENT_FAILURES` — those eight errors are exactly `ExclusionReason`'s names, so the lookup can't fail; without the second condition an overflow or infrastructure failure raised `KeyError` (and would have excluded a posting that only failed because Ollama was down). `GenerationSkip.reason` is tailoring's `WriteError`, not a runner Enum, and there's no outcome field — it follows from the reason.
+`write_excluded` runs only when `not dry_run and error in CONTENT_FAILURES` — those nine errors are exactly `ExclusionReason`'s names, so the lookup can't fail; without the second condition an infrastructure failure raised `KeyError` (and would have excluded a posting that only failed because Ollama was down). `GenerationSkip.reason` is tailoring's `WriteError`, not a runner Enum, and there's no outcome field — it follows from the reason.
 
 Undecided: `UNANSWERED` / `ANSWER_TOO_LONG` (form answers — can't occur while `questions` is `[]`).
+
+## Log line of a finished application
+
+`GENERATED {company} | {title} | {id} | resume {path} | cover letter {path} | {n} sentence(s) dropped`, then one line per sentence the checks dropped from its letter (`log_generated()`, 2026-12-31). Written as soon as the application is done, not at the end like the skips. To list what a run would send: `grep GENERATED`.
 
 ## Skip log
 

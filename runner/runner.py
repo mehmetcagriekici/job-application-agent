@@ -47,6 +47,26 @@ def failed_step(result: GenerateResult) -> tuple[str, WriteError] | None:
     return None
 
 
+# One line per finished application, then one per sentence the checks dropped from
+# its letter. Logged right away, not at the end like the skips, so it's there even
+# if a later posting ends the run.
+def log_generated(post: Posting, result: GenerateResult) -> None:
+    resume, letter = result.resume, result.cover_letter
+    # a sentence flagged for two reasons was still dropped once
+    dropped = list(dict.fromkeys(f["sentence"] for f in letter.flagged)) if letter else []
+    logger.info(
+        "GENERATED %s | %s | %s | resume %s | cover letter %s | %d sentence(s) dropped",
+        post["company"],
+        post["title"],
+        post["id"],
+        resume.path if resume else None,
+        letter.path if letter else None,
+        len(dropped),
+    )
+    for sentence in dropped:
+        logger.info("  dropped from its letter: %s", sentence)
+
+
 async def run(
         ats: str,
         run_duration: int,
@@ -110,6 +130,7 @@ async def run(
                 if error in INFRASTRUCTURE_FAILURES:
                     raise InfrastructureError(f"{post['id']}: {label} failed ({error.name})", error)
                 continue
+            log_generated(post, generate_result)
     finally:
         for skip in skips + dup_skips + generation_skips:
             logger.info("%s %s: %s", skip["reason"].name, skip["what"], skip["detail"])

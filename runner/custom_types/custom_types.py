@@ -6,7 +6,7 @@ from tailoring.write.write import WriteError
 # One posting whose generate() call failed, for the end-of-run report -- the
 # same shape as sourcing's and tracking's Skip. reason is tailoring's own
 # WriteError, not a runner Enum: tailoring already lists every way generation
-# fails and groups them (CONTENT_FAILURES, INFRASTRUCTURE_FAILURES, OVERFLOW),
+# fails and groups them (CONTENT_FAILURES, INFRASTRUCTURE_FAILURES),
 # so what the run did with the posting follows from the reason -- no separate
 # outcome field.
 class GenerationSkip(TypedDict):

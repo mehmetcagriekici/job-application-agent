@@ -67,14 +67,13 @@ class GenerateResult:
     gap_decisions: list[GapDecision] = field(default_factory=list)
 
 
-# A broken LLM response has no content to show anyone, and there are no
-# retries (see write/README.md) -- so the application is dead, and spending
-# the single Ollama slot on its remaining calls would only delay every other
-# posting queued behind it. OVERFLOW is deliberately not here: that content is
-# real, so generation continues -- the application just isn't sent. (For
-# what each failure means for the posting afterwards -- excluded or retried
-# next run -- see write.py's CONTENT_FAILURES / INFRASTRUCTURE_FAILURES.)
-_BROKEN_RESPONSE = (WriteError.INVALID_JSON, WriteError.VALIDATION_ERROR)
+# Results of writing a document after which the application can't be sent: a
+# broken LLM response, or a document over one page. There are no retries (see
+# write/README.md), so spending the single Ollama slot on its remaining calls
+# would only delay every other posting queued behind it. (For what each failure
+# means for the posting afterwards -- excluded or retried next run -- see
+# write.py's CONTENT_FAILURES / INFRASTRUCTURE_FAILURES.)
+_NOT_SENT = (WriteError.INVALID_JSON, WriteError.VALIDATION_ERROR, WriteError.OVERFLOW)
 
 
 # Facts kept out of the resume and cover letter prompts: exactly the ones
@@ -397,8 +396,8 @@ async def generate(
         Path(resume_path).unlink(missing_ok=True)
         result.resume = WriteResult(path=None, error=WriteError.RENDER_FAILURE)
         return result
-    if result.resume.error in _BROKEN_RESPONSE:
-        return result
+    if result.resume.error in _NOT_SENT:
+        return _discard_rendered(result)
 
     resume = result.resume.content
     shown = [p.name for p in resume.projects] if isinstance(resume, Resume) else []
@@ -441,13 +440,12 @@ async def generate(
         Path(cover_letter_path).unlink(missing_ok=True)
         result.cover_letter = WriteResult(path=None, error=WriteError.RENDER_FAILURE)
         return _discard_rendered(result)
-    if result.cover_letter.error in _BROKEN_RESPONSE:
+    if result.cover_letter.error in _NOT_SENT:
         return _discard_rendered(result)
 
-    # check what the model wrote -- not for a letter over one page, which isn't
-    # sent anyway
+    # check what the model wrote
     letter = result.cover_letter.content
-    if result.cover_letter.error is None and isinstance(letter, CoverLetter):
+    if isinstance(letter, CoverLetter):
         review = await _review_letter(
             letter.experience, shown, letter_facts, job_posting, personal.get("location")
         )
@@ -492,7 +490,7 @@ async def generate(
     # parse_application_answers is sync -- no rendering, so no Playwright/pypdf
     # failure mode to catch here the way write_resume/write_cover_letter have.
     result.application = parse_application_answers(response, questions)
-    if result.application.error in _BROKEN_RESPONSE:
+    if result.application.error in _NOT_SENT:
         return _discard_rendered(result)
 
     return result

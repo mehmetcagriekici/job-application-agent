@@ -11,6 +11,7 @@ class ExclusionReason(Enum):
     PROMPT_TOO_LONG = "PROMPT_TOO_LONG"
     OUTPUT_TOO_LONG = "OUTPUT_TOO_LONG"
     # tailoring's WriteError names -- the runner looks reasons up by name
+    OVERFLOW = "OVERFLOW"
     NO_PROJECTS = "NO_PROJECTS"
     UNSUPPORTED_NAME = "UNSUPPORTED_NAME"
     UNSUPPORTED_CLAIM = "UNSUPPORTED_CLAIM"

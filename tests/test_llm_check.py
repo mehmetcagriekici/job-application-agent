@@ -302,3 +302,30 @@ def test_a_project_is_named_by_the_start_of_its_name() -> None:
         "project:Pub/sub analysis CLI",
         "project:RAG ticket triage agent",
     }
+
+
+@pytest.mark.parametrize("too_long", ["resume", "cover_letter"])
+def test_a_document_over_one_page_ends_the_application(monkeypatch, tmp_path, too_long) -> None:
+    steps = []
+
+    async def fake_llm(step: str, *_: object, **__: object) -> tuple:
+        steps.append(step)
+        answer = {"projects": [PROFILE["projects"][0]["name"]], "experience": HONEST}
+        return json.dumps(answer), None
+
+    async def fake_render(html: str, path: str, content: object, warn: bool = True) -> WriteResult:
+        Path(path).write_text("pdf")
+        error = WriteError.OVERFLOW if too_long in path else None
+        return WriteResult(path=path, error=error, content=content)  # type: ignore[arg-type]
+
+    monkeypatch.setattr(generate_module, "_call_llm", fake_llm)
+    monkeypatch.setattr("tailoring.write.write._render_to_pdf", fake_render)
+    post: dict = {"id": "x:1", "title": "Engineer", "company": "Acme", "description": "Go"}
+    result = asyncio.run(
+        generate_module.generate(FACTS, post, PROFILE, [], KNOWN_GAPS, str(tmp_path))  # type: ignore[arg-type]
+    )
+    document = getattr(result, too_long)
+    assert document.error is WriteError.OVERFLOW
+    # no letter after a resume that's too long, no checks after a letter that is
+    assert steps == ["resume", "cover letter"][: 1 if too_long == "resume" else 2]
+    assert list(tmp_path.iterdir()) == []
